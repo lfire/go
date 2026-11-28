@@ -10,7 +10,7 @@ description: 用接口、错误、结构体与锁搭一个内存版 KV，做 CRU
 > 前面十二讲把 L2 的零件一个个拆开讲过：map、结构体、方法、接口、错误、defer。这一讲把它们装成一台能跑的小机器——一个支持 put、get、del 的内存 KV。重点不在代码量，而在分层：上层只认一个 `Storage` 接口，底层具体实现随便换。这也是一条贯穿线的起点，第 111 到 114 讲会把它一路演进成带 WAL、分片与 Raft 的分布式存储。今天留下的每个接缝，都是以后能长出新东西的地方。
 
 ## 这一讲你会得到什么
-<CheckList id="lesson-25" title="本讲目标" :items='["用最小接口抽象存储，让上层不依赖具体实现","用哨兵错误与 errors.Is 设计 CRUD 的失败语义","用 sync.RWMutex 保护 map 的并发读写","把输入解析成可重放的 Command，与存储层解耦","认出为网络层、WAL、分片预留的扩展点"]' />
+<CheckList id="lesson-25" title="本讲目标" :items='["用最小接口抽象存储，让上层不依赖具体实现","用哨兵错误与 errors.Is 设计 CRUD 的失败语义","照着本讲骨架给 map 加上并发保护，并知道读写锁的判据在第 045 讲展开","把输入解析成可重放的 Command，与存储层解耦","认出为网络层、WAL、分片预留的扩展点"]' />
 
 ## 1. 先建立直觉
 
@@ -442,7 +442,7 @@ func main() {
 
 ## 随堂检测
 
-<Quiz no="025-1" q="关于本讲的设计，下面哪项说法正确？" :options='["Storage 接口应把所有可能的方法都列全，方便以后扩展","把变量声明为 Storage 后，仍能直接访问 MemStore 的 data 字段","Put 与 Delete 用写锁，Get 与 Keys 用读锁","错误判定应比较错误文本，因为哨兵无法跨包使用"]' answer="2" explain="写操作互斥用 Lock，纯读操作用 RLock 提高并行度；接口只暴露必要方法，声明成接口后看不到具体字段，哨兵正好供跨包 errors.Is 判定。" />
+<Quiz no="025-1" q="关于本讲的设计，下面哪项说法正确？" :options='["Storage 接口应把所有可能的方法都列全，方便以后扩展","把变量声明为 Storage 后，仍能直接访问 MemStore 的 data 字段","Put 与 Delete 用写锁，Get 与 Keys 用读锁","错误判定应比较错误文本，因为哨兵无法跨包使用"]' answer="2" explain="写操作互斥用 Lock，纯读操作用 RLock 提高并行度；接口只暴露必要方法，声明成接口后看不到具体字段，哨兵正好供跨包 errors.Is 判定。此刻只需记住「写互斥、纯读可并行」这条分工，它为什么正确（happens-before 与锁粒度）要到第 045/049 讲才展开，本讲不要求先推导出来。" />
 
 <Predict no="025-2" q="第 1 段 main 的最后一行 len(store.Keys()) 会输出什么？" :options='["1","0","2","panic"]' answer="1" explain="put 后 get 成功，随后 del 把 lang 删掉了，Keys 返回空切片，长度为 0。" />
 

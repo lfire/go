@@ -971,7 +971,11 @@ checksum:
 ```bash
 # 造 2000 条基线数据，再压 200 次写，统计 P50/P99
 for i in $(seq 1 2000); do todo add "task-$i" --quiet; done
-go test -bench=BenchmarkAdd -benchmem -run=^$ ./...
+go test -bench=. -benchmem -run=^$ ./...
+
+> 说明：本讲配套工程没有内置 `BenchmarkAdd`，上面这条命令会在没有基准时如实显示 `[no benchmarks to run]`。想按本讲口径压测，请照[第 054 讲](/engineering/bench-fuzz)补一个 `BenchmarkAdd`（结果写进包级 `sink`，别写 `_ =`），再跑同一条命令；可直接复现的是表驱动测试与 `go test -race -count=20 ./...`。
+
+
 todo add "probe" --verbose 2>&1 | jq '.dur_ms'
 ```
 

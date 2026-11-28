@@ -196,3 +196,14 @@ curl -s 'http://localhost:8080/config?dataId=order&version=5' --max-time 30
 /out/app: ELF 64-bit LSB executable, x86-64, statically linked, Go BuildID=..., not stripped
 # 通关验收收尾（085/087 配套测试说明）
 # 终端 1/2/3：以不同 id 启动三个选主进程
+# 顺序学习逐讲迭代的六处修复
+调试方面，VS Code 安装官方 Go 扩展（底层是 gopls 语言服务器）即可获得补全、跳转与内联提示；命令行调试器 Delve 用下面两条命令安装和启动：
+<Callout type="tip" title="调试习惯" text="从第一天起就用断点观察变量，而不是到处插 fmt.Println。断点能看调用栈与局部变量，排查完不用回头删代码，这是后面读并发、读运行时源码时最省时间的习惯。" />
+<CheckList id="lesson-25" title="本讲目标" :items='["用最小接口抽象存储，让上层不依赖具体实现","用哨兵错误与 errors.Is 设计 CRUD 的失败语义","用 sync.RWMutex 保护 map 的并发读写","把输入解析成可重放的 Command，与存储层解耦","认出为网络层、WAL、分片预留的扩展点"]' />
+<Quiz no="25-1" q="关于本讲的设计，下面哪项说法正确？" :options='["Storage 接口应把所有可能的方法都列全，方便以后扩展","把变量声明为 Storage 后，仍能直接访问 MemStore 的 data 字段","Put 与 Delete 用写锁，Get 与 Keys 用读锁","错误判定应比较错误文本，因为哨兵无法跨包使用"]' answer="2" explain="写操作互斥用 Lock，纯读操作用 RLock 提高并行度；接口只暴露必要方法，声明成接口后看不到具体字段，哨兵正好供跨包 errors.Is 判定。" />
+- 标准 `string` / `[]byte` 互转必然拷贝；Go 1.20 起 `unsafe` 提供零拷贝，但改写源数据会破坏不可变性。
+<Exercise title="给 JWT 鉴权加黑名单检查" task="改造 authMiddleware：Verify 通过后再查一次 jti 黑名单，命中则按未认证处理。请写出关键骨架，并说明黑名单项该保留多久。" :hints='["先 Verify 再查黑名单，顺序反了会给无效令牌白白做一次存储查询","从 Claims 里取 JTI，不要重新解析一遍 token","黑名单 TTL 设成该令牌剩余的存活时间即可，过期自动清理"]' solution="c, err := Verify(token)\nif err != nil {\nreturn unauthorized\n}\nif revoker.IsRevoked(c.JTI) {\nreturn unauthorized\n}\nreturn next(w, r.WithContext(ctxWithClaims(c)))" explain="黑名单让 JWT 具备了吊销能力，代价是每次请求多一次存储查询；它也说明「无状态」与「即时吊销」本质上不可兼得。" />
+go test -bench=BenchmarkAdd -benchmem -run=^$ ./...
+压测方法必须可复现：用一段生成器造一千万行混合了正常行、坏行与超长行的样本，按平峰与峰值两档速率灌入，命令用 go test -run TestNone -bench BenchmarkPipeline -benchmem -benchtime 30s，辅以 pprof 采集 CPU 与堆。数据构造里坏行固定占 0.3%，超长行固定占 0.01%，保证死信路径也被压到。
+压测方法可复现：用生成器造两千万行、约 2 GB 的 CSV，字段含 status、size、level 与约 0.5% 的空值脏数据，分别跑「无条件下推」「等值条件下推」「执行器内过滤」三组，命令用 go test -run TestNone -bench BenchmarkScan -benchmem -benchtime 30s，辅以 pprof 采集堆与 CPU。数据构造固定脏值比例，保证 NULL 路径也被压到。
+# 终端 1/2/3：以不同 id 启动三个选主进程

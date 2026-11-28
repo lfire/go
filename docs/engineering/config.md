@@ -424,6 +424,9 @@ BenchmarkSyncMapStoreNewKey-12      4234443   58.54   ns/op   24 B/op  2 allocs/
 
 ## 4. 工程实践
 
+
+<Callout type="note" title="viper 在本讲怎么学（先看清边界）" text="本讲所有可跑代码只用标准库（flag + os.LookupEnv），不引入第三方依赖。viper 在这里是**选型认知**：知道它解决「多来源合并 + WatchConfig 热加载」在工程里的位置就够了，CheckList 第 3 条用的是「了解」而不是「会用」。想亲手试属于选做：go get github.com/spf13/viper，再用 SetConfigFile / ReadInConfig / WatchConfig 替换本讲的 Load，观察整份替换与逐字段改的差别；不做这一步不影响本讲通关，也不影响后面任何一讲。配置中心同理，本讲只讲它的位置，不要求搭真集群。" />
+
 标准库方案适合小项目；来源一多，就该让 `viper` 统一读取 YAML、TOML、环境变量并提供 `WatchConfig` 监听变化。但工具只是外壳，真正的工程判断有三条：**只在入口解析一次**、**解析完立刻 Validate**、**热加载整份替换而不是逐字段改**。配置中心则把「推送变更」这件事从本机文件升级成远程下发，灰度比例、功能开关这类值才值得做成可热更新的。
 
 <Compare title="硬编码与外置校验" :panels='[{"label":"写法 A · 配置硬编码","code":"// 反例：环境差异写死在代码里\nconst dsn = root:secret@tcp(db.prod:3306)/app\nif env == prod { ... }\n// 换环境要改代码、重新构建镜像","note":"密钥进代码库，一份制品无法复用，灰度等于发版"},{"label":"写法 B · 外置加校验","code":"// 正例：入口解析一次\nc, err := Load()\nif err != nil {\n    return err\n}\n// 同一份镜像靠 env 适配","note":"启动时即拦截非法值，环境差异由注入解决"}]' />

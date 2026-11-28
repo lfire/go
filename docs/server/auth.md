@@ -611,7 +611,7 @@ go test -race -run 'TestPayloadIsEncodedNotEncrypted|TestAlgNoneIsRejected|TestV
 
 ## 动手练一练
 
-<Exercise title="给 JWT 鉴权加黑名单检查" task="改造 authMiddleware：Verify 通过后再查一次 jti 黑名单，命中则按未认证处理。请写出关键骨架，并说明黑名单项该保留多久。" :hints='["先 Verify 再查黑名单，顺序反了会给无效令牌白白做一次存储查询","从 Claims 里取 JTI，不要重新解析一遍 token","黑名单 TTL 设成该令牌剩余的存活时间即可，过期自动清理"]' solution="c, err := Verify(token)\nif err != nil {\nreturn unauthorized\n}\nif revoker.IsRevoked(c.JTI) {\nreturn unauthorized\n}\nreturn next(w, r.WithContext(ctxWithClaims(c)))" explain="黑名单让 JWT 具备了吊销能力，代价是每次请求多一次存储查询；它也说明「无状态」与「即时吊销」本质上不可兼得。" />
+<Exercise title="给 JWT 鉴权加黑名单检查" task="改造 authMiddleware：Verify 通过后再查一次 jti 黑名单，命中则按未认证处理。请写出关键骨架，并说明黑名单项该保留多久。" :hints='["先 Verify 再查黑名单，顺序反了会给无效令牌白白做一次存储查询","从 Claims 里取 JTI，不要重新解析一遍 token","黑名单 TTL 设成该令牌剩余的存活时间即可，过期自动清理"]' solution="// 关键骨架：Verify 与 Revoker 沿用本讲 §2 的定义\nc, err := Verify(token)\nif err != nil || revoker.IsRevoked(c.JTI) {\n    http.Error(w, &quot;unauthorized&quot;, http.StatusUnauthorized)  // 命中黑名单按未认证处理\n    return\n}\n// 通过后把 claims 放进 context（沿用 §2 的写法），再调用 next(w, r)" explain="黑名单让 JWT 具备了吊销能力，代价是每次请求多一次存储查询；它也说明「无状态」与「即时吊销」本质上不可兼得。" />
 
 ## 随堂检测
 

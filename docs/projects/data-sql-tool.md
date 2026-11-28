@@ -1016,7 +1016,7 @@ func BenchmarkSliceSourceScan(b *testing.B) {
 
 ## 12. 性能与压测
 
-压测方法可复现：用生成器造两千万行、约 2 GB 的 CSV，字段含 status、size、level 与约 0.5% 的空值脏数据，分别跑「无条件下推」「等值条件下推」「执行器内过滤」三组，命令用 go test -run TestNone -bench BenchmarkScan -benchmem -benchtime 30s，辅以 pprof 采集堆与 CPU。数据构造固定脏值比例，保证 NULL 路径也被压到。
+压测方法可复现：用生成器造两千万行、约 2 GB 的 CSV，字段含 status、size、level 与约 0.5% 的空值脏数据，分别跑「无条件下推」「等值条件下推」「执行器内过滤」三组，命令用 go test -run='^$' -bench=BenchmarkSliceSourceScan -benchmem -benchtime 30s ./case-10（配套工程里可直接跑的等价基准；2 GB CSV 需按文中生成器自行构造），辅以 pprof 采集堆与 CPU。数据构造固定脏值比例，保证 NULL 路径也被压到。
 
 | 指标 | 执行器内过滤 | 谓词下推后 | 提升 |
 | --- | --- | --- | --- |

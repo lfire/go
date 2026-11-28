@@ -221,14 +221,30 @@ func main() {
 
 真实团队里，环境一致性比"能跑"更重要。第一，把 `go.mod` 和 `go.sum` 一起提交进版本库：`go.sum` 记录每个依赖的校验和，删掉它等于放弃了可复现构建与供应链校验。第二，在 CI 里固定 Go 版本，别让 `latest` 悄悄把构建行为改掉；需要统一时可以用 `go` 指令加 `toolchain` 指令声明。第三，公司私有仓库要配 `GOPRIVATE` 或 `GONOPROXY`，避免私有模块被发到公共代理或校验库。第四，`vendor` 目录只在离线构建、严格审计等场景才需要，日常别提交一堆冗余代码。
 
-调试方面，VS Code 安装官方 Go 扩展（底层是 gopls 语言服务器）即可获得补全、跳转与内联提示；命令行调试器 Delve 用下面两条命令安装和启动：
+调试方面，VS Code 安装官方 Go 扩展（底层是 gopls 语言服务器）即可获得补全、跳转与内联提示。本讲目标要求「打第一个断点」，下面把命令行与图形界面两条路都给全。
+
+**命令行（Delve）**：先装调试器，再进到**单个 main 包目录**启动——不要在含多个 `package main` 的目录里用 `./...`，Delve 无法确定调试哪个可执行文件。
 
 ```bash
 go install github.com/go-delve/delve/cmd/dlv@latest
-dlv debug ./...
+# dlv 会装到 $(go env GOPATH)/bin，若提示 command not found，把该目录加进 PATH
+cd <你的模块目录>          # 该目录下只有一个 main 包
+dlv debug .
 ```
 
-<Callout type="tip" title="调试习惯" text="从第一天起就用断点观察变量，而不是到处插 fmt.Println。断点能看调用栈与局部变量，排查完不用回头删代码，这是后面读并发、读运行时源码时最省时间的习惯。" />
+进入 `(dlv)` 交互提示符后，依次输入：
+
+```text
+(dlv) break main.main     # 在入口函数设断点
+(dlv) continue            # 运行到断点停住
+(dlv) print x             # 看某个局部变量的值
+(dlv) next                # 单步执行一行
+(dlv) quit                # 退出
+```
+
+**图形界面**：用 VS Code 打开任一 `.go` 文件 → 在行号左侧点一下设红点 → 按 F5 选择 Go → 程序停在断点时，左侧 Variables 看局部变量、Call Stack 看调用栈。两者底层都是 Delve，选一条跑通即可。
+
+<Callout type="tip" title="调试习惯" text="从第一天起就用断点观察变量，而不是到处插 fmt.Println。断点能看调用栈与局部变量，排查完不用回头删代码，这是后面读并发、读运行时源码时最省时间的习惯。本讲只要做到「能设一个断点并停住」就够了，条件断点、远程调试这些留到后续讲次。" />
 
 配好代理用一条命令即可，改完立刻用 `go env` 复核：
 

@@ -937,7 +937,7 @@ func BenchmarkWindowOf(b *testing.B) {
 
 ## 12. 性能与压测
 
-压测方法必须可复现：用一段生成器造一千万行混合了正常行、坏行与超长行的样本，按平峰与峰值两档速率灌入，命令用 go test -run TestNone -bench BenchmarkPipeline -benchmem -benchtime 30s，辅以 pprof 采集 CPU 与堆。数据构造里坏行固定占 0.3%，超长行固定占 0.01%，保证死信路径也被压到。
+压测方法必须可复现：用一段生成器造一千万行混合了正常行、坏行与超长行的样本，按平峰与峰值两档速率灌入，命令用 go test -run='^$' -bench=BenchmarkWindowOf -benchmem -benchtime 30s ./case-10（配套工程里可直接跑的等价基准；千万行样本需按文中生成器自行构造，`-run='^$'` 表示跳过单测只跑基准），辅以 pprof 采集 CPU 与堆。数据构造里坏行固定占 0.3%，超长行固定占 0.01%，保证死信路径也被压到。
 
 | 指标 | 单 worker | 四 worker | 八 worker |
 | --- | --- | --- | --- |
