@@ -147,7 +147,7 @@ func TestSplit(t *testing.T) {
 }
 ```
 
-<LineByLine title="表驱动测试的最小骨架" code="cases := []struct{ a, b, want int }{\n    {1, 2, 3},\n    {0, 0, 0},\n}\nfor _, c := range cases {\n    if Add(c.a, c.b) != c.want {\n        t.Errorf(...)\n    }\n}" :notes='["把输入与期望收进同一张表","第一组：1 加 2 期望 3","第二组：边界 0 加 0 期望 0","表定义结束","逐行遍历，c 是当次用例","直接比较，不引入额外断言库","失败时报告具体数值","条件闭合","循环结束"]' />
+<LineByLine title="表驱动测试的最小骨架" code="cases := []struct{ a, b, want int }{\n    {1, 2, 3},\n    {0, 0, 0},\n}\nfor _, c := range cases {\n    if Add(c.a, c.b) != c.want {\n        t.Errorf(&quot;Max(%d,%d) = %d, want %d&quot;, c.a, c.b, got, c.want)\n    }\n}" :notes='["把输入与期望收进同一张表","第一组：1 加 2 期望 3","第二组：边界 0 加 0 期望 0","表定义结束","逐行遍历，c 是当次用例","直接比较，不引入额外断言库","失败时报告具体数值","条件闭合","循环结束"]' />
 
 ### 表驱动、t.Run、t.Helper 为什么长这样
 
@@ -380,7 +380,7 @@ L10 的贯穿线从第一讲就靠这套测试守着：`/projects/kv-1-memory` �
 
 ## 动手练一练
 
-<Exercise title="为 Max 写一张用例表" task="函数 Max(a, b int) int 返回较大值。请写一份表驱动测试，至少覆盖「一大一小」与「相等」两种情形，用 t.Run 命名子测试。" :hints='["用一个匿名结构体切片装 a、b、want","循环里用 t.Run 传入用例名","用 t.Errorf 打印 got 与 want"]' solution="func TestMax(t *testing.T) {\n    cases := []struct{ name string; a, b, want int }{\n        {name: `一大一小`, a: 1, b: 2, want: 2},\n        {name: `相等`, a: 5, b: 5, want: 5},\n    }\n    for _, c := range cases {\n        t.Run(c.name, func(t *testing.T) {\n            if got := Max(c.a, c.b); got != c.want {\n                t.Errorf(...)\n            }\n        })\n    }\n}" explain="用例表把输入与期望并排写清楚，新增边界只需加一行；t.Run 让每个情形独立报告。" />
+<Exercise title="为 Max 写一张用例表" task="函数 Max(a, b int) int 返回较大值。请写一份表驱动测试，至少覆盖「一大一小」与「相等」两种情形，用 t.Run 命名子测试。" :hints='["用一个匿名结构体切片装 a、b、want","循环里用 t.Run 传入用例名","用 t.Errorf 打印 got 与 want"]' solution="func TestMax(t *testing.T) {\n    cases := []struct{ name string; a, b, want int }{\n        {name: `一大一小`, a: 1, b: 2, want: 2},\n        {name: `相等`, a: 5, b: 5, want: 5},\n    }\n    for _, c := range cases {\n        t.Run(c.name, func(t *testing.T) {\n            if got := Max(c.a, c.b); got != c.want {\n                t.Errorf(&quot;Max(%d,%d) = %d, want %d&quot;, c.a, c.b, got, c.want)\n            }\n        })\n    }\n}" explain="用例表把输入与期望并排写清楚，新增边界只需加一行；t.Run 让每个情形独立报告。" />
 
 ## 随堂检测
 

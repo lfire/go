@@ -299,7 +299,7 @@ func main() { singlechecker.Main(printf.Analyzer) }
 ```bash
 go build -o myvet ./cmd/myvet
 go vet -vettool=$PWD/myvet ./app
-myvet -flags          # 协议探测：返回 JSON 开关列表
+./myvet -flags         # 协议探测：返回 JSON 开关列表（当前目录，不是 PATH 里的命令）
 ```
 
 ```text

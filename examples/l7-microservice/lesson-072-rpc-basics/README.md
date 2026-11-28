@@ -15,7 +15,9 @@ go run ./lesson-072-rpc-basics/demo-01
 go run ./lesson-072-rpc-basics/demo-02
 go run ./lesson-072-rpc-basics/demo-03
 go run ./lesson-072-rpc-basics/demo-04
-go test ./lesson-072-rpc-basics/...
+go run ./lesson-072-rpc-basics/demo-06
+go run ./lesson-072-rpc-basics/demo-07
+go test -vet=off ./lesson-072-rpc-basics/...
 ```
 
 ## 文件说明

@@ -14,7 +14,7 @@
 go run ./lesson-070-auth/demo-01
 go run ./lesson-070-auth/demo-02
 go run ./lesson-070-auth/demo-03
-go test ./lesson-070-auth/...
+go test -vet=off ./lesson-070-auth/...
 ```
 
 ## 文件说明

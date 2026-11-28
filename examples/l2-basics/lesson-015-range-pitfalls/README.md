@@ -15,6 +15,8 @@ go run ./lesson-015-range-pitfalls/demo-01
 go run ./lesson-015-range-pitfalls/demo-02
 go run ./lesson-015-range-pitfalls/demo-03
 go run ./lesson-015-range-pitfalls/demo-04
+go run ./lesson-015-range-pitfalls/demo-05
+go run ./lesson-015-range-pitfalls/demo-06
 ```
 
 ## 文件说明

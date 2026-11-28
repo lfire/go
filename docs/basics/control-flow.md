@@ -176,6 +176,9 @@ DONE:
 
 ## 4. 工程实践
 
+
+<Callout type="note" title="本节的加深层怎么读（零基础先看这条）" text="本节前半是可以直接用的工程经验；从「把镜头再推近一层」之类的转场句开始，会把结论追到 `unsafe`、`-gcflags`、runtime 源码、goroutine 与 `sync` 等阶段三到阶段九的内容。第一次读请**只记住每段加粗结论**，跳过具体命令与源码字段，直接做「动手练一练」与「随堂检测」。本节里嵌的 Predict 是本讲检测题，答案与依据都写在题目后面的解析里，不用先读懂这几段也能作答；学完对应机制再回来细读。" />
+
 写分支优先用「早返回」代替深层嵌套：先处理边界条件并 `return`，主流程就能停在一个缩进层级。多条件排队时无条件 `switch` 比一串 `else if` 易读，`case` 顺序天然表达优先级。循环里务必确认终止条件会变化，无条件 `for` 必须有可达的 `break`，否则就是死循环。
 
 <Compare title="switch 的两种走向" :panels='[{"label":"写法 A","code":"switch day {\ncase 1:\n    handle()\ncase 2:\n    handle()\n}","note":"命中即结束，不穿透"},{"label":"写法 B","code":"switch day {\ncase 1:\n    handle()\n    fallthrough\ncase 2:\n    handle()\n}","note":"显式 fallthrough 连带执行 case 2"}]' />
@@ -278,6 +281,8 @@ func main() {
 
 ### 再推一层：唯一的 for 与自动结束的 switch 从哪来
 
+> 进阶选读 · 首次学习可跳过：本段提前用到阶段三到阶段九的内容，第一次读可以先做「动手练一练」，学完对应机制再回来看。
+
 「唯一的 `for`」不是把三种循环硬塞进一个关键字，而是规范里 `ForStmt` 本来就只有一套字段。`go doc go/ast.ForStmt` 显示 `Init Stmt`、`Cond Expr`、`Post Stmt` 三个字段都标注 `or nil`：三段式是三者齐全，`for cond` 是 `Init` 与 `Post` 为 nil，`for {}` 连 `Cond` 也为 nil（等价于恒真）。编译器在 `cmd/compile/internal/walk` 把它们统一降级成带条件跳转的同一类节点，所以用 `go build -gcflags=-S` 看两段等价循环，跳转指令几乎一样。`switch` 命中即结束也不是特例：规范规定每个 `case` 是独立的隐式块，执行完即终止整个 switch；`fallthrough` 只能作为某个 case 的最后一条非空语句，且不检查下一 case 的条件。`goto` 不能跳过变量声明同样写在规范「Goto statements」里：跳进某个块会让块内声明的变量处于「已进入作用域却未初始化」的状态，编译器在类型检查阶段直接报 `goto ... jumps over declaration of ...`。`if` 初始化语句的作用域覆盖整条链，则能从 `go doc go/ast.IfStmt` 的 `Else Stmt` 字段推出：`else if` 是嵌套的 `IfStmt`，整条链被包进同一个隐式块，`Init` 声明的变量因此到最末一个 else 都可见。
 
 ### 两条真实误解：错误写法与正确写法
@@ -295,6 +300,9 @@ func main() {
 把声明提前、或改用带标签的 `break`，都能绕开这条限制；真正多层跳出时带标签 break 往往比 goto 更好读。
 
 ### 可验证实验：命令、输出与逐字段解释
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 ```bash
 go doc go/ast.ForStmt
@@ -377,6 +385,9 @@ FOUND:
 
 ### 版本差异与适用边界
 
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
+
 | 版本 | 变化 | 适用边界 |
 | --- | --- | --- |
 | Go 1.18 | 泛型加入，但 `type switch` 的 case 不能写类型参数 | 仍是语法限制 |
@@ -389,11 +400,14 @@ FOUND:
 
 ### 与 L3 底层、L10 实战的呼应
 
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
+
 [第 036 讲](/core/compiler) 会展开 SSA 与控制流降级，用 `go tool compile -S` 看这里说的跳转指令；[第 044 讲](/concurrency/select) 的 `case` 与 switch 一样是独立分支、`break` 语义相同。实战里，[第 108 讲](/projects/data-sql-tool) 的 AST 遍历满是 `type switch` 与多分支 switch，[第 117 讲](/projects/cloud-operator) 的 Reconcile 状态机靠 `for` 加 `switch` 驱动——把控制流写直，后面这些代码才好读。
 
 ## 动手练一练
 
-<Exercise title="跳过偶数求和" task="用 for 与 continue 求 1 到 10 中所有奇数的和并打印。" :hints='["用一个 sum 累加","偶数时 continue"]' solution="sum := 0\nfor _, i := range []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10} {\n    if i%2 == 0 {\n        continue\n    }\n    sum += i\n}\nfmt.Println(sum)" explain="偶数被跳过，只累加 1、3、5、7、9，输出 25。" />
+<Exercise title="跳过偶数求和" task="用 for 与 continue 求 1 到 10 中所有奇数的和并打印。" :hints='["用一个 sum 累加","偶数时 continue"]' solution="sum := 0\nfor i := 1; i <= 10; i++ {\n    if i%2 == 0 {\n        continue\n    }\n    sum += i\n}\nfmt.Println(sum)" explain="偶数被跳过，只累加 1、3、5、7、9，输出 25。" />
 
 ## 随堂检测
 

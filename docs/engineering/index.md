@@ -37,6 +37,8 @@ description: 把代码变成可维护、可测试、可发布、可诊断的工�
 
 这一阶段的内容最好配一个自己的小项目同步实践：每学一讲就回去改一点，比只看例子吸收得多。
 
+<Callout type="tip" title="本阶段跟做约定（先读一遍，少踩很多坑）" text="本阶段会用到几个需要单独安装的第三方工具：`benchstat`、`stringer`、`golangci-lint`、`mockgen`。正文首次给出安装命令前，直接执行这些名字会报 command not found；按各讲末尾的安装命令装好，并确认 `$(go env GOPATH)/bin` 在 PATH 里。另外 `go build -x -work` 输出的 `WORK=` 只是打印出来的临时目录，想在后续命令里用 `$WORK` 需要自己 `export WORK=那一串路径`；源码级实验与 `go tool trace` 同属可选加深内容。" />
+
 <Callout type="warn" title="最容易踩的坑" text="性能优化必须有基线：先 go test -bench，再 pprof 定位，改完用 benchstat 对比。凭感觉改代码经常会变慢。" />
 
 ## 阶段前测（不记分，先猜再看解析）

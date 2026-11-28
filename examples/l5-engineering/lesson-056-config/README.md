@@ -15,6 +15,7 @@ go run ./lesson-056-config/demo-01
 go run ./lesson-056-config/demo-02
 go run ./lesson-056-config/demo-03
 go run ./lesson-056-config/demo-04
+go run ./lesson-056-config/demo-05
 ```
 
 ## 文件说明

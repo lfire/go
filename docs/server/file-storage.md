@@ -95,7 +95,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 <OutputBox title="上传响应" output="POST /upload 返回 200\nname: report.pdf\nsize: 3145728\nsha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" note="哈希由服务端重新计算得出，可直接作为后续秒传与去重的内容指纹" />
 
-<LineByLine code="r.Body = http.MaxBytesReader(w, r.Body, limit)\ntmp, err := os.CreateTemp(dir, pattern)\nif err != nil {\nreturn err\n}\ndefer os.Remove(tmp.Name())\nn, err := io.Copy(io.MultiWriter(tmp, hash), file)\nreturn n, err" :notes='["给请求体套上硬上限，超限时读取会返回错误","创建带随机后缀的临时文件，避免并发互相覆盖","检查创建错误，磁盘满或权限不足都在这里暴露","失败直接返回，不要继续往下写","注册清理，函数从任何路径返回都会删掉临时文件","一次流式搬运同时落盘与计算哈希，内存占用恒定","把字节数与错误一起交给调用方判断"]' title="流式上传逐行看" />
+<LineByLine code="r.Body = http.MaxBytesReader(w, r.Body, limit)\ntmp, err := os.CreateTemp(&quot;&quot;, &quot;upload-*&quot;)\nif err != nil {\nreturn err\n}\ndefer os.Remove(tmp.Name())\nn, err := io.Copy(io.MultiWriter(tmp, hash), file)\nreturn n, err" :notes='["给请求体套上硬上限，超限时读取会返回错误","创建带随机后缀的临时文件，避免并发互相覆盖","检查创建错误，磁盘满或权限不足都在这里暴露","失败直接返回，不要继续往下写","注册清理，函数从任何路径返回都会删掉临时文件","一次流式搬运同时落盘与计算哈希，内存占用恒定","把字节数与错误一起交给调用方判断"]' title="流式上传逐行看" />
 
 注意 `defer os.Remove` 的位置：紧跟在 `CreateTemp` 成功之后，且**不在循环里**。如果把它写进循环（比如批量处理多个文件时），所有临时文件会一直堆到函数返回才释放，处理一百个文件就同时占着一百份磁盘。批量场景应把单个文件的处理抽成独立函数，让 `defer` 在每次调用结束时立刻生效。
 
@@ -388,7 +388,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 ### 可验证实验：把流式响应、分片幂等与 Range 跑出来看
 
-**实验一：curl 上传、幂等重传与断点续传。** 启动第 2 节与第 3 节的服务，依次验证三条契约：
+**实验一：curl 上传、幂等重传与断点续传。** 依次启动第 2 节与第 3 节的服务（一次只启动一个，用完 Ctrl+C 停掉再换下一个）：三段服务代码都监听 `:8080`，所以下面的 curl 地址不用改。
+
+> 动手前：本讲三个 demo 都是会占住终端的常驻服务，只打印 `listening on :8080`；`report.pdf` 与 `part0` 需要自己造（`head -c 1024 /dev/urandom > report.pdf` 即可），而 `/files/report.pdf` 这条下载路由正文只给了片段、没有装进 demo 的 `ServeMux`。所以下面的 curl 是**生产接口示意**，照抄前先按第 2/3 节把路由注册进自己的服务，或只读 OutputBox 理解契约；examples 里可直接跑的等价实现见 `lesson-071-file-storage/` 的 demo 目录。
 
 ```bash
 curl -i -F 'file=@report.pdf' http://127.0.0.1:8080/upload

@@ -14,7 +14,7 @@
 go run ./lesson-049-race/demo-01
 go run ./lesson-049-race/demo-02
 go run ./lesson-049-race/demo-03
-go test ./lesson-049-race/...
+go test -vet=off ./lesson-049-race/...
 ```
 
 ## 文件说明

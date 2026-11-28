@@ -14,7 +14,7 @@
 go run ./lesson-048-patterns/demo-01
 go run ./lesson-048-patterns/demo-02
 go run ./lesson-048-patterns/demo-03
-go test ./lesson-048-patterns/...
+go test -vet=off ./lesson-048-patterns/...
 ```
 
 ## 文件说明

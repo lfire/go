@@ -15,6 +15,9 @@ go run ./lesson-031-string-internals/demo-01
 go run ./lesson-031-string-internals/demo-02
 go run ./lesson-031-string-internals/demo-03
 go run ./lesson-031-string-internals/demo-04
+go run ./lesson-031-string-internals/demo-05
+go run ./lesson-031-string-internals/demo-06
+go run ./lesson-031-string-internals/demo-07
 ```
 
 ## 文件说明

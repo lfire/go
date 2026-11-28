@@ -321,7 +321,7 @@ func getUser(w http.ResponseWriter, r *http.Request) {
 
 **NULL 的坑都源于三值逻辑。** SQL 用 TRUE / FALSE / **UNKNOWN** 三值：`col = NULL` 的结果恒为 UNKNOWN，而 `WHERE` 只保留 TRUE，所以查空值必须写 `IS NULL` 而不是 `= NULL`；`NOT IN` 子查询里只要含一个 NULL，整条结果就变空；聚合函数大多忽略 NULL，但 `COUNT(*)` 不忽略。Go 的零值里没有「未知」这一态，于是 `Scan` 把 NULL 扫进 `*string` / `*int` 会报 `converting NULL to string is unsupported`。`sql.NullString` 用一个 `Valid` 位补上这一态，`COALESCE(col, 默认值)` 则在 SQL 侧把 UNKNOWN 折叠成确定值。推导结论：所有 NULL 事故，本质都是「两值语言的变量去接三值逻辑的结果」。
 
-**隔离级别是现象定义，不是跨库承诺。** ANSI SQL-92 用三种异常现象（脏读、不可重复读、幻读）定义四级隔离；级别越高，锁范围越大、持有越久（或 MVCC 快照越保守），并发吞吐越低。Go 的 `sql.LevelXxx` 只是常量，最终由驱动翻译成 `SET TRANSACTION ISOLATION LEVEL ...`，并非所有驱动支持全部级别（SQLite 基本只支持默认与 serializable），指定不支持的会直接报错。实现差异更大：MySQL InnoDB 的 Repeatable Read 靠 MVCC 加间隙锁，实际能挡住大部分幻读；Postgres 的 Repeatable Read 用事务级快照，行为又不同。所以第 3 节那张表是「现象定义」，迁移数据库时必须重新验证，别把它当跨库保证。
+**隔离级别是现象定义，不是跨库承诺。** ANSI SQL-92 用三种异常现象（脏读、不可重复读、幻读）定义四级隔离；级别越高，锁范围越大、持有越久（或 MVCC（多版本并发控制）快照越保守），并发吞吐越低。Go 的 `sql.LevelXxx` 只是常量，最终由驱动翻译成 `SET TRANSACTION ISOLATION LEVEL ...`，并非所有驱动支持全部级别（SQLite 基本只支持默认与 serializable），指定不支持的会直接报错。实现差异更大：MySQL InnoDB 的 Repeatable Read 靠 MVCC 加间隙锁，实际能挡住大部分幻读；Postgres 的 Repeatable Read 用事务级快照，行为又不同。所以第 3 节那张表是「现象定义」，迁移数据库时必须重新验证，别把它当跨库保证。
 
 **连接池耗尽可以用排队论推出来。** `MaxOpenConns` 之外的请求**不会报错，而是阻塞在等待队列**，直到有连接归还或 ctx 超时。按 Little's Law，并发数约等于吞吐乘以延迟：若一条慢 SQL 把平均延迟从 5ms 推到 500ms，维持同样 QPS 就需要约 100 倍并发连接，池会瞬间被借空。这就是为什么压测里先看到的是延迟毛刺而不是错误码，第一诊断现场应是 `db.Stats()` 的 `WaitCount` 与 `WaitDuration`，而不是应用日志里的报错。
 
@@ -355,12 +355,12 @@ func getUser(w http.ResponseWriter, r *http.Request) {
 
 ### 可验证实验：把执行计划与 NULL 契约跑出来看
 
-**实验一：EXPLAIN QUERY PLAN 看索引与占位符。** 用第 2 节的 SQLite 库，对比加索引前后同一个查询的执行计划：
+**实验一：EXPLAIN QUERY PLAN 看索引与占位符。** 下面的命令需要本机另装 `sqlite3` 命令行工具（正文用的是纯 Go 驱动，`sql.Open` 本身不需要它）；没有 CLI 时直接读 OutputBox 与解释即可。库文件名要与正文第 3 节的 DSN 一致（那里 `users` 表才有 `email` 列），别用第 2 节的 `demo01.db`——它只有 id/name/age 三列，下面的 `email` 条件会报「no such column」：
 
 ```bash
-sqlite3 app.db "EXPLAIN QUERY PLAN SELECT * FROM users WHERE email = 'a@b.com';"
-sqlite3 app.db "CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);"
-sqlite3 app.db "EXPLAIN QUERY PLAN SELECT * FROM users WHERE email = 'a@b.com';"
+sqlite3 demo03.db "EXPLAIN QUERY PLAN SELECT * FROM users WHERE email = 'a@b.com';"
+sqlite3 demo03.db "CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);"
+sqlite3 demo03.db "EXPLAIN QUERY PLAN SELECT * FROM users WHERE email = 'a@b.com';"
 ```
 
 <OutputBox title="加索引前后的执行计划" output="第 1 次: QUERY PLAN\n`--SCAN users\n第 2 次: QUERY PLAN\n`--SEARCH users USING INDEX idx_users_email (email=?)" note="SCAN 是全表扫描，SEARCH 是索引定位" />

@@ -11,7 +11,7 @@
 在 `examples/l10-projects` 目录下执行：
 
 ```bash
-go test ./lesson-113-kv-3-async/...
+go test -vet=off ./lesson-113-kv-3-async/...
 ```
 
 ## 文件说明

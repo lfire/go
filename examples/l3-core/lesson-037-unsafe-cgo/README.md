@@ -15,7 +15,11 @@ go run ./lesson-037-unsafe-cgo/demo-01
 go run ./lesson-037-unsafe-cgo/demo-02
 go run ./lesson-037-unsafe-cgo/demo-03
 go run ./lesson-037-unsafe-cgo/demo-04
-go test ./lesson-037-unsafe-cgo/...
+go run ./lesson-037-unsafe-cgo/demo-05
+go run ./lesson-037-unsafe-cgo/demo-06
+go run ./lesson-037-unsafe-cgo/demo-07
+go run ./lesson-037-unsafe-cgo/demo-10
+go test -vet=off ./lesson-037-unsafe-cgo/...
 ```
 
 ## 文件说明

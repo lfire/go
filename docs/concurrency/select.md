@@ -13,6 +13,9 @@ description: 用 select 同时监听多个 channel，掌握随机选择、defaul
 <CheckList id="lesson-44" title="本讲目标" :items='["理解 select 多个 case 就绪时伪随机选择","用 default 非阻塞、用显式定时器做超时","识别 time.After 在循环里的 timer 泄漏并写出替代","用 done channel 叫停、用双层 select 做优先级"]' />
 
 ## 1. 先建立直觉
+
+> 本阶段的选择口诀（先记住这四行，每讲展开一条）：传递数据／所有权 → channel；保护共享状态 → `Mutex`（单个数值用 atomic）；广播结束 → `close(done)` 或 context；等待一批任务 → `WaitGroup` + context。判断顺序是「先问能不能不共享 → 再看共享的是什么 → 最后用 `-race` 证明」，完整决策表见[阶段四导览](/concurrency/)。
+
 把 select 想成银行叫号屏：同时盯着几块牌子，哪块先亮处理哪块，都不亮就先去倒杯水（default）。它和 switch 形似而神异：switch 在已确定的值里挑，select 在尚未发生的通信里等。还有一条反直觉规则——多路同时就绪时不按书写顺序，而是伪随机挑一个，保证各路长期公平、不会饿死。
 
 <ConceptDiagram type="select" title="select 多路复用" caption="数据、超时、停止三条出口，叠加计时器与 done channel 后既不空转也不失控" />
@@ -249,7 +252,7 @@ select 的「数据 + 超时 + 停止」三件套在后面的实战里几乎是�
 </Callout>
 
 ## 动手练一练
-<Exercise title="让定时任务干净停下" task="用 time.NewTicker 每 10ms 打印一次，累计 3 次后退出并释放定时器，要求 defer 释放、用 for range 接收。" :hints='["ticker.C 可用 for range 接收","defer ticker.Stop() 不能漏","用计数变量达到 3 就 return"]' solution="计数器 := 0\nticker := time.NewTicker(10 * time.Millisecond)\ndefer ticker.Stop()\nfor range ticker.C {\n    计数器 = 计数器 + 1\n    fmt.Println(计数器)\n    if 计数器 == 3 {\n        return\n    }\n}" explain="Ticker.C 是只读 channel，for range 阻塞式接收；计数到 3 时 return，defer 保证 Stop 释放 runtime timer。这正是替代循环里不断 time.After 的思路。" />
+<Exercise title="让定时任务干净停下" task="用 time.NewTicker 每 10ms 打印一次，累计 3 次后退出。提示：Ticker 是 Timer 的周期版本——`ticker := time.NewTicker(10*time.Millisecond)`，`.C` 是只读 channel（可用 `for range ticker.C` 接收），用 `defer ticker.Stop()` 释放；计数到 3 就 return。" :hints='["ticker.C 可用 for range 接收","defer ticker.Stop() 不能漏","用计数变量达到 3 就 return"]' solution="func tick3() {\n    count := 0\n    ticker := time.NewTicker(10 * time.Millisecond)\n    defer ticker.Stop()\n    for range ticker.C {\n        count++\n        fmt.Println(count)\n        if count == 3 {\n            return\n        }\n    }\n}" explain="Ticker.C 是只读 channel，for range 阻塞式接收；计数到 3 时 return，defer 保证 Stop 释放 runtime timer。这正是替代循环里不断 time.After 的思路。" />
 
 ## 随堂检测
 <Quiz no="044-1" q="select 有多个 case 同时就绪时，Go 会怎么做？" :options='["按书写顺序选第一个","伪随机挑一个就绪 case","选缓冲最大的那个","编译报错"]' answer="1" explain="运行时把就绪 case 收集后伪随机选一个，保证各路长期公平，避免固定顺序让某些通道饿死。" />

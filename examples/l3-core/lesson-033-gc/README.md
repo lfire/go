@@ -15,6 +15,9 @@ go run ./lesson-033-gc/demo-01
 go run ./lesson-033-gc/demo-02
 go run ./lesson-033-gc/demo-03
 go run ./lesson-033-gc/demo-04
+go run ./lesson-033-gc/demo-05
+go run ./lesson-033-gc/demo-06
+go run ./lesson-033-gc/demo-07
 ```
 
 ## 文件说明

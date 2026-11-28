@@ -94,7 +94,7 @@ func main() {
 }
 ```
 
-<OutputBox title="三段程序的输出示例（核数因机器而异）" output="goroutine 1 [running]:\nmain.main()\n    tmp/main.go:12 +0x...\ngoroutine 数 = 1\nP 数量（GOMAXPROCS）= 8\nCPU 逻辑核数 = 8\n---\n包级变量初始化\ninit 函数\nmain 函数\n参数个数 = 1\n---\n堆已向 OS 申请的字节数 = 3670016\n已完成 GC 次数 = 0\n分配器已初始化 = true" note="HeapSys 的具体数值随平台变化，但它一定大于 0，说明 mallocinit 已经跑过；NumGC 为 0 则说明还没触发过回收。" />
+<OutputBox title="三段程序的输出示例（核数因机器而异）" output="goroutine 1 [running]:\nmain.main()\n    tmp/main.go:12 +0x...\ngoroutine 数 = 1\nP 数量（GOMAXPROCS）= 8\nCPU 逻辑核数 = 8\n---\n包级变量初始化\ninit 函数\nmain 函数\n参数个数 = 1\n---\n堆已向 OS 申请的字节数 = 3670016\n已完成 GC 次数 = 0\n分配器已初始化 = true" note="框里合并了本讲三段程序的输出：前两段打印栈回溯与 goroutine / P 数量，第三段才是 HeapSys / NumGC。HeapSys 的具体数值随平台变化，但一定大于 0，说明 mallocinit 已经跑过；NumGC 为 0 说明还没触发过回收。" />
 
 <LineByLine title="rt0_go 之后的三步关键调用" code="CALL runtime·schedinit(SB)\nCALL runtime·newproc(SB)\nCALL runtime·mstart(SB)" :notes='["调用 schedinit：设定最大栈、初始化内存分配器与 GC，并按 GOMAXPROCS 建立 P 的列表", "调用 newproc：把用户包里的 main.main 封装成第一个 G，放入当前 P 的运行队列", "调用 mstart：M 绑定 P 之后进入 schedule 循环，从此由调度器挑选 G 执行"]' />
 
@@ -122,11 +122,15 @@ func main() {
 
 把上面的符号与账单坐实，两条命令都不用改代码：
 
+在 `examples/l9-advanced` 目录下执行（本讲示例工程已按段拆成 `demo-NN/`，没有 `cmd/startup` 这个目录）：
+
 ```bash
-go build -o startup ./cmd/startup
+go build -o startup ./lesson-094-runtime-startup/demo-01
 GODEBUG=inittrace=1 ./startup 2> init.log
 go tool nm ./startup | grep -E 'rt0_go|runtime.main|main.main|schedinit'
 ```
+
+下面这段是 `GODEBUG=inittrace=1` 的**示意输出**：`github.com/me/startup` 只是示例模块名，你机器上显示的是自己 `go.mod` 里的模块路径，包名、耗时与分配数也会随版本变化，读结构即可，不必逐字对上。
 
 ```text
 init github.com/me/startup/internal/config @0.15 ms, 0.21 ms clock, 120 bytes, 3 allocs
@@ -186,7 +190,7 @@ init main @1.61 ms, 0.03 ms clock, 208 bytes, 2 allocs
 `go tool nm` 只能看到符号**在不在**，真正要确认「谁先调谁」得反汇编入口。下面这组命令不需要改代码，直接对第 4 节构建出的 `startup` 二进制操作：
 
 ```bash
-go build -o startup ./cmd/startup
+go build -o startup ./lesson-094-runtime-startup/demo-01
 go tool objdump -s 'runtime.rt0_go' ./startup | grep -E 'CALL|TEXT' | head -20
 ```
 

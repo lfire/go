@@ -13,6 +13,9 @@ description: 用 happens-before 判定数据竞争，给出可复现竞态与修
 <CheckList id="lesson-49" title="本讲目标" :items='["用 happens-before 判定两个访问是否构成竞争","复现 counter++ 竞态并读懂 -race 报告","用 Mutex、atomic、channel 三种方式修复","说清 -race 的原理、开销、误报与漏报"]' />
 
 ## 1. 先建立直觉
+
+> 本阶段的选择口诀（先记住这四行，每讲展开一条）：传递数据／所有权 → channel；保护共享状态 → `Mutex`（单个数值用 atomic）；广播结束 → `close(done)` 或 context；等待一批任务 → `WaitGroup` + context。判断顺序是「先问能不能不共享 → 再看共享的是什么 → 最后用 `-race` 证明」，完整决策表见[阶段四导览](/concurrency/)。
+
 把共享变量想成公共白板，happens-before 是「排队规则」：两操作（至少一写）有明确先后就安全，排不成先后即数据竞争，结果未定义。Go 内存模型只保证「有同步就有顺序」。编译器重排、CPU 让多个 G 并行，于是 `counter++` 的「读、加一、写回」三步可能被两个 G 同时读到旧值，一次更新就蒸发。
 
 <ConceptDiagram type="gmp" title="多个 G 并行读写同一块内存" caption="多个 goroutine 被调度到不同 M 真正并行，访问之间又无同步排序时即发生数据竞争" />

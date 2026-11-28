@@ -466,6 +466,8 @@ func writeList(w http.ResponseWriter, v any) {
 
 **实验一：curl 逐条核对状态码语义。** 启动第 2 节的 users 服务，按顺序发四条请求：
 
+> 动手约定：服务启动后会占住当前终端，客户端命令请另开一个终端执行，用完按 Ctrl+C 停止；端口被占用时按[阶段六导览](/server/)里的办法改端口。
+
 ```bash
 curl -i -X POST http://127.0.0.1:8080/v1/users -d '{"name":"go"}'
 curl -i -X DELETE http://127.0.0.1:8080/v1/users/1
@@ -574,7 +576,7 @@ go test -race -run TestIdempotencyKeyUnderConcurrency -v ./...
 
 ## 动手练一练
 
-<Exercise title="给下单接口加幂等键" task="实现中间件：读取请求头里的 Idempotency-Key，若该键已处理过则直接回放上次响应，否则放行并在业务完成后记录结果。请写出中间件骨架并说明并发下要注意什么。" :hints='["命中缓存时不要再调用 next，直接写回上次的 status 与 body","查重与记录必须原子；内存 map 要加锁，生产用 Redis SETNX 或数据库唯一索引","键要有过期时间，否则去重表会无限膨胀"]' solution="func idempotent(next http.HandlerFunc) http.HandlerFunc {\nreturn func(w http.ResponseWriter, r *http.Request) {\nkey := r.Header.Get(idempotencyHeader)\nif key == empty {\nnext(w, r)\nreturn\n}\nif cached, ok := lookup(key); ok {\nreplay(w, cached)\nreturn\n}\nrec := new(recorder)\nrec.ResponseWriter = w\nnext(rec, r)\nstoreResult(key, rec.status, rec.body)\n}\n}" explain="并发下必须用 Redis SETNX 或唯一索引保证「查重 + 标记」原子，否则两个同时到达的相同键都会放行；回放时要连状态码一起缓存。" />
+<Exercise title="给下单接口加幂等键" task="实现中间件：读取请求头里的 Idempotency-Key，若该键已处理过则直接回放上次响应，否则放行并在业务完成后记录结果。请写出中间件骨架并说明并发下要注意什么。" :hints='["命中缓存时不要再调用 next，直接写回上次的 status 与 body","查重与记录必须原子；内存 map 要加锁，生产用 Redis SETNX 或数据库唯一索引","键要有过期时间，否则去重表会无限膨胀"]' solution="func idempotent(next http.HandlerFunc) http.HandlerFunc {\nreturn func(w http.ResponseWriter, r *http.Request) {\nkey := r.Header.Get(idempotencyHeader)\nif key == &quot;&quot; {\nnext(w, r)\nreturn\n}\nif cached, ok := lookup(key); ok {\nreplay(w, cached)\nreturn\n}\nrec := new(recorder)\nrec.ResponseWriter = w\nnext(rec, r)\nstoreResult(key, rec.status, rec.body)\n}\n}" explain="并发下必须用 Redis SETNX 或唯一索引保证「查重 + 标记」原子，否则两个同时到达的相同键都会放行；回放时要连状态码一起缓存。" />
 
 ## 随堂检测
 

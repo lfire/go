@@ -1,0 +1,198 @@
+# 全站审查中「有意修正」的旧行；check_depth 不计为内容删除。
+# 每行一条，# 开头为注释。新增修正时把旧行原文追加进来。
+选主还有一个真实的边界：如果主节点只是网络隔离、进程却还活着并继续对外服务，租约没到期之前它并不知道自己已经失势。所以强正确场景要给主节点加 fencing 令牌，或让下游拒绝旧主的写入。Raft 保证的是日志层面不出现双主提交，业务层面的「旧主还在写」仍要靠租约与围栏配合——这与上一讲分布式锁的教训是同一条。
+# 全站代码审查：给演示代码补 HTTP 错误检查
+resp, _ := http.Get(ts.URL + "/api/order/10086")
+resp, _ := http.Get(ts.URL + "/metrics")
+# 全站代码审查：语义错误与输出不一致的有意修正
+<Predict no="113-2" q="日志末尾有 3 条完整记录，随后是 5 字节的半条记录头，Replay 的结果是什么？" :options='["报错并拒绝启动，要求人工清理","跳过半条记录继续读后面的内容","重放 3 条后返回干净位点并正常结束","把半条按 0 补齐后应用"]' answer="2" output="重放 3 条后返回干净位点并正常结束" explain="io.ReadFull 读不满 8 字节头时返回 ErrUnexpectedEOF，replayOne 把 clean 置为 false 并返回当前 pos；Replay 收到后停止遍历，返回该干净位点和 nil。随后 OpenWALStorage 用 TruncateTo 把这 5 字节裁掉，再 OpenWAL 新建段。报错、跳过或补零都会破坏「只读已完整记录」这条不变量。" />
+<OutputBox title="削峰漏斗实测" output="limiter passed=10000 quota admitted=300 quota left=0" note="10 万次请求经令牌桶剩 1 万，再经一次性配额只剩 300 个进入预扣，与第 1 节指标完全对齐" />
+**设计意图**：watch 事件高频且可能乱序，缓存是 apiserver 的只读投影，必须线程安全、必须拒绝比当前更旧的事件、绝不能让调用方拿到可写的内部对象。**关键取舍**：用 `sync.RWMutex` 而非 `sync.Map`，因为需要按 namespace 的二级索引与一次性列举；写入时 `DeepCopy`、读出时也 `DeepCopy`，把「就地修改污染缓存」这个坑从根上堵死；`Update` 用 `resourceVersion` 字符串比较判断乱序。
+if cur, ok := s.byK[o.Key]; ok && cur.ResourceVersion >= o.ResourceVersion {
+<LineByLine code="cp := append([]float64(nil), l.samples...)\nsort.Float64s(cp)\nidx := int(float64(len(cp)-1) * 0.99)\nreturn cp[idx]" :notes='["先复制一份样本再排序，避免持有锁期间做耗时操作","按升序排列得到分位计算的输入","用 0.99 乘样本数减一得到 P99 的下标","返回该下标的值即 P99 延迟"]' />
+idx := int(float64(len(cp)-1) * 0.99)
+# 全站代码审查第二批：语义/数值/优先级断言的有意修正
+<KnowledgeCard :points='["if 初始化语句的变量只在链内可见","三种 for 循环共用同一个关键字","switch 自动 break，fallthrough 才继续","type switch 按动态类型分支"]' :pitfalls='["else 另起一行","误以为 case 会穿透","无条件 for 没有 break"]' summary="分支选路径，循环重复路径；switch 不穿透。" />
+<Predict no="28-4" q="把 WithCap 里的 make([]int, 0, 1024) 改成 make([]int, 0, 512)，循环仍 append 1024 次，allocs/op 最接近多少？" :options='["仍是 1 次","约 2 次","仍是 12 次","降到 0 次"]' answer="1" output="约 2 次：容量写满 512 时再扩容一次即可容纳 1024 个元素" explain="预留 512 后写满时触发一次 growslice，分配次数从 12 降到 2；容量接近真实规模即可大幅减少拷贝。" />
+<LineByLine code="//go:noinline\nfunc double(x int) int { return x * 2 }\nfmt.Println(double(21))" :notes='["编译指令：强制保留该函数的独立栈帧","成本极低的函数体，会被编译器内联进调用点","调用点被替换成内联后的表达式，不再产生 CALL"]' />
+<Quiz no="56-1" q="按本讲约定的优先级，flag 与环境变量同时设置同一项时，谁生效？" :options='["flag，因为它是最终覆盖层","环境变量，因为它来自部署平台","代码默认值","随机，取决于设置顺序"]' answer="0" explain="约定中启动参数处于最高优先级，便于本地调试临时覆盖，而又不影响部署平台用环境变量统一注入。" />
+db, err := sql.Open("sqlite", "file:app.db?_pragma=busy_timeout(5000)")
+db, err = sql.Open("sqlite", "file:app.db?_pragma=busy_timeout(5000)")
+<Predict no="72-2" q="代码 4 中服务端固定 sleep 3 秒才返回，客户端用 context.WithTimeout 设了 200 毫秒。运行结果会是什么？" :options='["正常打印 结果: 7, 错误: nil","打印 结果: nil 并带一个 rpc 传输失败 的超时错误","客户端一直阻塞到 3 秒后才返回","服务端 panic 导致进程退出"]' answer="1" output="结果: nil, 错误: rpc 传输失败: context deadline exceeded（由 ctx 与 http.Client 共同触发）" explain="deadline 通过 context 一路传到 http.Client.Do，2 秒客户端超时与 200 毫秒 ctx 中更短的先触发，请求被提前取消。这正是 RPC 必须把超时当一等公民、而非靠调用方自觉的原因。" />
+<Exercise title="给拦截器链加上 panic 恢复与 trace-id 透传" task="在 2.1 的 chain 里新增一个 recoverInterceptor 放最外层，把业务里的 panic 转成 Internal 错误；再写一个透传拦截器，从 Incoming metadata 取出 trace-id 并挂到下一跳的 Outgoing context。" :hints='["recover 必须写在 defer 里，且要放在调用 handler 之前注册","用命名返回值把 panic 转成 error，避免返回零值","透传时新建或复制一份 Metadata，只把需要的 key 挂回 context"]' solution="要点一：recoverInterceptor 用 defer 加 recover，命中时把命名返回 err 设为 Errorf(Internal, msg)，它应放在数组最外层。\n要点二：透传拦截器先 FromIncomingContext 取 trace-id，再用 NewOutgoingContext 挂回新 ctx 传给 handler。\n要点三：拦截器顺序是日志、recover、认证、透传、业务，越靠外越先做前置逻辑。" explain="把 recover 放最外层才能兜住内层所有 panic；把 metadata 显式再挂回 Outgoing context，才不会让链路 ID 在网关这一跳断掉。" />
+# pre-depth3 基线中同类有意修正
+**误解一：从 C 转过来，switch 的每个 case 末尾都要写 `break` 防止穿透。** Go 的 case 自带隐式结束；多写一个 `break`，若 switch 嵌在 `for` 里，跳出的是循环而不是 switch。
+<Compare title="case 末尾要不要写 break" :panels='[{"label":"错误：照搬 C 习惯","code":"for _, day := range []int{1, 2, 3} {\n    switch day {\n    case 1:\n        handle()\n        break\n    case 2:\n        handle()\n    }\n}","note":"break 跳出最近的 for，循环被截断"},{"label":"正确：什么都不写","code":"switch day {\ncase 1:\n    handle()\ncase 2:\n    handle()\n}","note":"命中即结束；要连带执行才写 fallthrough"}]' />
+`break` 作用于最近的 `for`/`switch`/`select`；不写才是 Go 想要的默认行为，这也是「格式即语法」之外另一条容易带偏的习惯。
+[第 30 讲](/core/interface-internals) 会展开 `iface`/`eface`、`itab` 与动态派发成本，把这里「两个字」的模型落到结构；[第 26 讲](/core/value-semantics) 讲接口赋值的拷贝代价；[第 31 讲](/core/string-internals) 与反射一起解释空接口存值的布局。工程上，[第 53 讲](/engineering/mock-test) 靠小接口生成替身。实战里，[第 111 讲](/projects/kv-1-memory) 的 `Storage` 是本讲「接受接口、返回结构体」的样板，[第 118 讲](/projects/ai-gateway) 的多供应商适配则把行为差异全收进接口。
+多来源并存时若没有确定的优先级，「到底听谁的」会变成线上谜案：同一份代码在开发机、预发、生产读到不同值，排查时无法从结果反推来源。优先级把覆盖关系写成确定规则——默认值最低，保证空环境也能启动；启动参数最高，让本地调试能临时覆盖而不去改部署平台的注入值。第一块代码里用 `os.LookupEnv` 而不是 `os.Getenv`，是为了区分「没设置」和「设成了空串」：只有 `ok` 为真才覆盖，否则一个空的环境变量会把合理的默认值冲掉，这类问题在容器里尤其常见（变量声明了但没赋值）。
+# 教学设计审查：进阶选读标注 / 术语定义 / 衔接句 / 体例统一的有意修正
+格式化方面，`fmt.Sprintf` 可读性好但会反射解析格式串、产生中间分配，热路径上应换成结构化的日志接口（阶段五会讲 `slog`）或直接写 Builder。还有一个容易忽略的边界：`string` 与 `[]byte` 互转会拷贝整段数据，处理大 body 时这份拷贝并不便宜；第 31 讲会讲 `unsafe` 零拷贝转换的适用条件与风险，业务代码默认不要碰。
+这个「工位」不是一开始就有的。Go 1.0 用的是 GM 模型：所有 M 都去同一条全局队列抢 G，抢之前要争同一把全局锁。核数一多，锁本身就成了瓶颈，而且 M 一旦因系统调用阻塞，它手里那批 G 会跟着一起卡住。Go 1.1 引入 P（出自 Dmitry Vyukov 的 Scalable Go Scheduler 设计），把「取任务」这件事分散到每个 P 私有的本地队列：绝大多数调度在本地无锁完成，全局锁只在少数兜底路径上出现。P 同时让「把工位转交给另一个工人」成为可能——这正是下一讲 handoff 的前提。
+调度器负责把 G 跑起来，而 G 之间怎么安全交接数据，是接下来 channel 的主场。
+> 「能跑」和「正确」之间隔着数据竞争：它不一定崩溃、不一定复现，可能悄悄少算一次、偶发返回旧值。本讲先用 happens-before 给出判定，再给可复现示例与三种修复，最后拆开 -race 的原理、开销与盲区。
+采集之前还要想清楚目标：是要降低延迟，还是要省内存，两者往往互相牵制。目标写成可测的数字，例如把某接口的 P99 从 80 毫秒压到 50 毫秒，profile 才知道该往哪个方向读；否则一份报告里 CPU、分配、锁都有热点，反而无从下手。
+> 订单号、消息 ID、 trace 标识、分库分表主键，全都需要一个「全局不重复」的编号。单库时代一个 `AUTO_INCREMENT` 就够了；数据一拆分，三台机器各发各的 1、2、3，立刻撞号。更隐蔽的是：这个编号还要尽量有序，否则拿它当数据库主键会把 B+ 树写得支离破碎。本讲比较自增、UUID、Snowflake 与号段四种思路，并重点追问——如果机器的时钟突然往回跳了，发号器会发出什么？
+> 用户写的 main 从来不是进程执行的第一行代码。操作系统把控制权交给入口汇编之后，运行时要先搭好栈、堆、处理器与垃圾回收，再把 main.main 包装成一个 goroutine 交给调度器。读懂这段路径，才能解释「为什么 main 里 NumGoroutine 至少是 1」「为什么命令行参数一进 main 就已经可读」「为什么把重活塞进 init 会拖慢启动」。本讲以本机 Go 1.23.8 的 GOROOT 源码为准，每一步都配一段可运行程序去验证。
+> 性能优化最忌讳「感觉这里慢，改一下试试」。本讲用一个可复现的案例走完整闭环：先固定压测脚本与基准建基线，再用 pprof 的 CPU、分配与锁三张图定位，之后一次只改一处、每改必测，最后用 benchstat 与 CI 门禁守住成果。所有数字都来自 `testing.Benchmark` 与端到端压测，能自己跑出来，不是凭空写的结论。
+<CheckList id="l105-goals" title="本讲交付清单" :items='["用号段发号器加 Base62 得到不可枚举且可反解的短码","画出读路径缓存旁路并说清击穿、穿透、雪崩各自的兜底","用布隆过滤器与空值缓存挡住不存在短码的扫描流量","分清 301 与 302 在可改目标与点击统计上的代价","用令牌桶、黑白名单与 scheme 校验守住公网写入口"]' />
+<CheckList id="l106-goals" title="本讲交付清单" :items='["用 MultipartReader 与 MaxBytesReader 做到常数内存上传","用魔数、DecodeConfig 与解码重编码挡住伪装文件和像素炸弹","解析 EXIF 方向并做等比缩略图与格式转换","用内容哈希做 ETag 与 304 缓存","用 HMAC 预签名 URL 直传对象存储并保证临时文件必被清理"]' />
+<CheckList id="l107-goals" title="本讲交付目标" :items='["先给出可度量的吞吐、延迟与一致性约束，再由约束反推架构","实现坏行隔离的读取层与带死信的解析层","用有界 channel 与水位线的窗口聚合处理乱序和背压","以幂等批写和位点重放交付 at-least-once 语义","用表驱动测试、压测与失败矩阵证明系统可上线"]' />
+<CheckList id="l108-goals" title="本讲交付目标" :items='["先给出可度量的数据规模、内存与延迟约束，再由约束反推分层","用表达式 AST 与三值逻辑把类型系统和 NULL 语义收敛到一处","把查询拆成逻辑计划与物理计划，并讲清谓词下推的触发条件","用 DataSource 小接口让 CSV、内存与 SQL 源复用同一执行器","以 emit 回调保证内存边界，用 EXPLAIN 与契约测试证明可上线"]' />
+> 这一讲是 KV 贯穿线的正式起点，直接承接第 25 讲「阶段综合：内存版 KV」。那一讲已经把 L2 的零件装成一台能跑的小机器：`Storage` 接口定出 `Put/Get/Delete/Keys` 四个动作，`MemStore` 用 `sync.RWMutex` 护住 `map[string]string`，`Command` 把一行文本解析成可重放的操作，`Apply` 把它落到任意实现，错误用哨兵加 `errors.Is` 判定，并且明确留下了六个扩展点。但那是一份**教学实现**：接口按操作拆成四个方法，每加一种命令就要改接口和全部实现；`Op` 是字符串，适合文本却不适合编码进二进制帧；`Get` 靠错误区分「空值」与「键不存在」，一旦跨进程，错误链很容易退化成一段无法判定的文本。本讲要解决的正是这件事：把「一次操作」和「一次存储」**定型**成一份四讲都不再改动的窄腰契约，并给出一个能接住第 25 讲旧实现的适配器。看懂「什么必须稳定、什么允许变化」，是这条贯穿线真正要教的东西。
+第 25 讲的版本在单进程内是完整且正确的，它已经用接口把「上层要什么能力」和「能力怎么实现」分开了。但进入工程实战后，这个抽象还不够窄：四个方法意味着「操作」这件事散落在接口签名里，而网络帧、WAL 记录、Raft 日志更希望只搬运**一条命令**。所以本讲的核心矛盾非常清晰：**稳定的契约与多变的实现之间的张力**。契约太宽（按操作列方法），每加一种能力都要全系统改一遍；契约太窄（只传字节），又丢失了类型与错误语义。我们要找的是那个「窄腰」：一份纯数据的 `Command` 加一个单方法 `Storage.Apply`，让命令解析、TCP 收发、日志追加、共识复制都只依赖同一样东西。
+<CheckList id="L115-goal" title="本讲目标（评审前逐条打勾）" :items='["能按业务边界与数据所有权划出服务边界，并说清拆分的代价与替代方案","能写出完整的 proto 契约、服务间调用矩阵与对外 API，字段语义与版本策略无歧义","能实现带逆序补偿的 Saga 编排器，处理超时传递、重试预算、空补偿与悬挂补偿","能设计贯穿全链路的幂等键，并用唯一索引加三态状态机挡住重复请求","能用本地消息表与 binlog 订阅把订单、支付、ES 索引收敛到最终一致","能给出自洽的容量估算、全链路压测方法与故障注入下的联调结论"]' />
+<CheckList id="L116-goal" title="本讲目标（评审前逐条打勾）" :items='["能复现先查后扣导致超卖的根因，并给出至少两种原子化修复方案的对照","能把检查、判重、扣减合成一个临界区，配合幂等键杜绝重复扣减","能用令牌桶与一次性配额把十万级洪峰削成数据库可承受的匀速写","能设计有界队列、结果轮询与超时释放，讲清预扣到落库的最终一致","能拆分热点账户与热点库存，说明分段库存的代价与碎片处理","能给出数字自洽的压测模型、容量估算与降级熔断预案"]' />
+> 前十一讲我们交付了 CLI、短链、图片服务、KV 存储、电商与秒杀系统，服务的数量从一个变成十几个。靠 `kubectl scale` 加几段脚本去管它们，有个绕不过去的硬伤：**脚本执行一次就结束了**。有人手动改了副本数、某个 Pod 半夜被驱逐、一次发布被回滚到旧版本，没有任何东西会把状态拉回来。Operator 把这个思路彻底反过来——业务方只声明「我要三个 v1.4.0 的副本」，控制器则不知疲倦地把实际状态往期望状态收敛，无论中间发生了多少次偏离。这一讲用标准库写出一套完整、可编译、可压测的调谐循环，再把指标、结构化日志与错误预算告警接成闭环，目标是这份文档能直接拿去做设计评审，读者照着就能把系统搭出来，并且清楚每个决策的代价。
+到这里，L10 工程实战的十二个项目全部走完：从命令行工具到网络服务、从单机 KV 到分布式存储、从电商秒杀到云原生 Operator，最后落在 AI 流式网关。贯穿始终的是同一套方法——**先定可度量的约束与契约，再挑实现，最后用失败路径、测试与压测把它打磨到能上线**。每个项目都刻意留了「什么时候该换架构」的判断，因为工程能力的核心从来不是记住某个框架，而是知道在怎样的规模与代价下做怎样的取舍。接下来该把这些知识真正用起来了。
+多个 defer 按后进先出执行，是因为它们被登记成一个栈：后登记的先弹出。而执行时机是"return 语句求值之后、函数真正把控制权交还调用方之前"，所以它既不是异步的，也不是在另一个 goroutine 里。下面这段把两点一次验证：
+"正常流程"先打印；返回前两个 defer 按登记的相反顺序执行。若 defer 真在另一个 goroutine 里，输出顺序就不可能这样稳定，也不可能保证在函数返回前全部跑完。
+| defer 是异步的，会在另一个 goroutine 里执行 | 它在当前 goroutine、当前函数返回前同步执行，顺序确定 | 属于当前函数的返回钩子 |
+[第 30 讲](/core/interface-internals) 会讲接口的类型集与 `eface`，[第 36 讲](/core/compiler) 展开字典与 GCShape 模板、内联预算，把「泛型为什么有编译与体积代价」落到编译产物。工程上，[第 54 讲](/engineering/bench-fuzz) 用基准测试量化泛型与接口的差别。实战里，[第 108 讲](/projects/data-sql-tool) 要在「一套 AST 适配多种数据源」处判断用接口还是泛型，[第 118 讲](/projects/ai-gateway) 的多供应商适配也是同一类选择题。
+| 动作 | 是否建立 happens-before | 依据与边界 |
+这些纪律在后面的实战里会反复出现。第 109 讲 [并发爬虫](/projects/concurrent-crawler) 的 V2 worker pool 里，每个 Fetcher worker 必须能从 `jobs` 关闭或 `ctx.Done()` 退出，否则优雅停机停不下来、在途 G 越积越多；第 110 讲 [分布式任务调度](/projects/concurrent-scheduler) 把「发布重启时在途任务被硬杀、既没记录也没补偿」列为痛点，正需要可取消的退出路径加状态落盘；第 116 讲 [秒杀与高并发库存](/projects/micro-seckill) 里每个请求一个 G，若下游没有超时或停止出口，洪峰里会瞬间堆积大量挂起的 G。呼应本讲一句话：**起得便宜，更要保证每条阻塞路径都等得到唤醒**。
+上一讲背下了 channel 的四条 happens-before 规则，这一讲要回答它们从哪来。一个常见误解是「因为值被拷贝了，所以同步」——不对。同步边来自 `runtime/chan.go` 里 `chansend` / `chanrecv` / `closechan` 的**锁与唤醒**：`chansend` 先拿 `hchan.lock`，找到 `recvq` 队首的 `sudog` 后由 `sendDirect` 把值直接拷进接收方指定的变量，再 `goready(gp)` 唤醒那个 G；接收方从 `gopark` 返回时重新进入调度。锁的 acquire/release 加上 goroutine 唤醒，恰好实现了 `go_mem.html` 里「发送 synchronized before 对应接收完成」那条规则；`closechan` 依次唤醒 `recvq` 里的全部 `sudog`，对应「关闭 synchronized before 读到零值的接收」。所以**同步来自 hchan.lock 与配对唤醒，不是来自拷贝本身**。
+Histogram 的分位数推导更值得拆开。每个桶记录的是「小于等于该上界的总次数」，所以桶计数必然单调不减，形成一条累计曲线。`histogram_quantile` 先按分位比例算出目标落在累计次数的第几位，定位到对应桶，再在该桶的上下界之间做线性插值——这正说明了桶边界为什么必须按 SLO 目标来设：目标 P99 小于 200 毫秒，就该在 200 附近多放几个桶，边界太粗插值出来的分位数会严重失真。也因为平均值会被大量快请求掩盖掉少量慢请求，用户体验取决于 P95、P99，必须靠分位数而不是平均值来刻画。
+| 读请求落在落后副本 | 走 ReadIndex 或读多数派取新值 | 可能返回旧值 | 旧版本读占比 | 提高 R、开启读修复 |
+# 零基础学习走查：动手提示 / 实验订正 / 传参规则订正
+把源码想成菜谱，编译器是想成厨师，可执行文件是做好的菜。`go run` 相当于"现做现吃"：厨师在后台临时找个灶台把菜做出来，端给你吃完，灶台随即清理，不留下成品。`go build` 相当于"打包带走"：菜做好后装进盒子放在你面前，你想什么时候吃、拿到哪台机器上吃都行。两者用的是同一位厨师、同一份菜谱，差别只在产物留不留、留在哪。
+<Predict no="03-2" q="第三段代码里 fmt.Printf 用 %.2f 打印 math.Pi，输出是什么？" :options='["圆周率约等于 3.14","圆周率约等于 3.141592653589793","圆周率约等于 3","编译报错"]' answer="0" explain="%.2f 表示按浮点数保留两位小数并四舍五入，3.14159 变成 3.14，且格式串里的换行由末尾的 n 转义提供。" />
+导学阶段就能做的三个实验，都是零输入、立刻有输出，用来把"编译型工具链"从概念变成手上的体感。
+逐项读这行输出：`go version` 是命令本身；`go1.23.8` 是工具链版本，决定了你能用哪些语言特性；`darwin` 是 GOOS，即目标操作系统；`arm64` 是 GOARCH，即目标 CPU 架构。后两项拼起来，正好说明了"编译产物是绑定平台的机器码"，而不是一个到处能跑的脚本。
+<OutputBox title="实验二：读出决定产物形态的三个变量" output="darwin\narm64\n1" />
+<OutputBox title="实验二：看清三个路径各自管什么" output="/Users/you/go\n/Users/you/go/pkg/mod\nhttps://proxy.golang.org,direct" />
+把第三段代码里用到 `math.Pi` 的那行删掉、却保留 `import math`，再执行 `go build`，编译器会在生成机器码之前就拒绝，并精确指出是哪个文件的哪一行。逐项读这条报错：`./main.go` 是文件，`4:8` 是行列，`imported and not used` 是原因。亲手跑一次，比记住"Go 很严格"这句结论牢得多。
+| Go 1.21 | 内置 `min`、`max`，本讲练习里用到 | 版本低于 1.21 时需自己实现 |
+| 给程序传参 | `go run main.go -x` 里的 `-x` 会被当成 go 命令自己的参数 | 写成 `go run main.go -- -x`，双横线之后才交给程序 |
+最后两行是新手最常撞上的两处：`go run` 传参要加 `--`，以及升级工具链后 `gofmt` 结果变化并不代表代码被改坏了。
+`-l` 有输出就说明还有文件没按官方风格排版，此时才需要 `gofmt -w` 去改。逐项看：`-l` 是 list，只打印文件名；输出为空表示全部合格；这正是把风格检查放进 CI 而不担心它悄悄改代码的原因。相对地，`gofmt -d main.go` 会把差异以 diff 形式打出来，适合先看清要改什么。
+<OutputBox title="实验二：编译能过、运行会出错的可疑写法" output="./main.go:7:2: fmt.Printf format %d has arg name of wrong type string" />
+每行是 `GOOS/GOARCH` 的一个受支持组合，写构建脚本前查一眼比凭记忆可靠。`head` 是 Unix 管道命令，Windows 下没有，可以改成 `go tool dist list` 直接看全量再手动挑——这本身就提示了一个平台差异：命令行的写法并不跨平台，而 Go 源码与构建结果是跨平台的。
+这与 [第 03 讲](/guide/hello) 里 `go run main.go -- -x` 要用双横线隔开是同一个道理：命令行最前面那一段归 go 工具，后面的才交给你的程序。
+# 零基础走完全教程：四路实走报告的有意修正
+`goimports` 是 gofmt 的超集，额外帮你补上漏写的 import、删掉多写的 import。它不在官方工具链里，需要单独安装，但编辑器插件通常已内置。
+// 真实项目里 unitFactor 在 convert.go；这里放进同一段，方便整段直接运行
+<Exercise title="写一个能记录状态码的耗时日志中间件" task="实现 logging 中间件，打印请求方法、路径、耗时与最终状态码。提示：http.ResponseWriter 是接口，默认实现不暴露状态码，需要自定义一个包装类型覆写 WriteHeader 把状态码记下来。" :hints='["定义 statusRecorder 嵌入 http.ResponseWriter，增加 code 字段","覆写 WriteHeader 记录第一次写入的状态码；若一次都没写，默认是 200","把 recorder 传给 next.ServeHTTP，后置逻辑里读 recorder.code 打日志"]' solution="type statusRecorder struct {\nhttp.ResponseWriter\ncode int\n}\nfunc (s *statusRecorder) WriteHeader(code int) {\ns.code = code\ns.ResponseWriter.WriteHeader(code)\n}\nfunc logging(next http.Handler) http.Handler {\nreturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\nrec := new(statusRecorder)\nrec.ResponseWriter = w\nrec.code = http.StatusOK\nstart := time.Now()\nnext.ServeHTTP(rec, r)\nlog.Printf(method, r.URL.Path, rec.code, time.Since(start))\n})\n}" explain="包装 ResponseWriter 是 Go 中间件取状态码的惯用手法，Gin、Chi 的日志中间件内部也是同样的思路。" />
+<Exercise title="给 SSE 加断点续传" task="改造 sseHandler：读取请求头 Last-Event-ID，从该编号之后开始推送事件；同时给每个事件带上递增的 id 字段。请写出关键骨架。" :hints='["浏览器重连时会自动带上 Last-Event-ID 请求头","用 strconv.Atoi 解析，解析失败就从 0 开始","事件帧格式是 id 行、event 行、data 行，最后必须有一个空行"]' solution="lastID := r.Header.Get(lastEventIDHeader)\nstart, err := strconv.Atoi(lastID)\nif err != nil {\nstart = 0\n}\nfor i := start; ; i++ {\nselect {\ncase ctxDone:\nreturn\ncase tick:\nfmt.Fprintf(w, eventFormat, i)\nflusher.Flush()\n}\n}" explain="其中 ctxDone 与 tick 分别代表请求取消通道与定时器通道。续传的语义是「从上次编号之后继续」，注意 start 的边界处理；生产里还应限制一次补发的最大条数，避免长时间断线后重放压垮连接。" />
+<LineByLine code="var users []User\nerr := db.WithContext(ctx).Preload(orders).Find(users).Error\nif err != nil {\nreturn err\n}\nreturn writeJSON(w, users)" :notes='["声明结果切片，GORM 按字段名与表列名做映射","WithContext 把请求取消与超时透传到查询，Preload 声明要一起加载的关联","检查 Error，GORM 的链式调用把错误累积在结果对象里","失败立即返回，不要带着半成品继续写响应","成功才序列化返回"]' title="预加载查询逐行看" />
+<Compare title="关联加载：循环查还是一次取" :panels='[{"label":"反模式 · 循环里查关联","code":"db.Find(users)\nfor i := range users {\ndb.Model(users[i]).Association(orders).Find(users[i].Orders)\n}","note":"N 个用户触发 1 + N 条 SQL，每条都要借连接；列表一大就把池打满"},{"label":"正解 · 预加载","code":"db.Preload(orders).Find(users)","note":"固定 2 条 SQL：先查主表，再用一条 IN 查询取回全部关联并内存拼装"}]' />
+<Exercise title="把 N+1 列表接口改成预加载" task="现有 listUsers 先 Find 出全部用户，再循环查每个用户的订单。请写出改造后的查询函数，要求 SQL 条数不随用户数增长，并透传请求 context。" :hints='["用 Preload 一次取回 has-many 关联","把 r.Context() 通过 WithContext 传给查询","检查链式调用返回的 Error，而不是忽略它"]' solution="func listUsers(ctx context.Context, db *gorm.DB) ([]User, error) {\nvar users []User\nif err := db.WithContext(ctx).Preload(orders).Find(users).Error; err != nil {\nreturn nil, err\n}\nreturn users, nil\n}" explain="预加载把关联查询从 N 条压成 1 条 IN 查询；若关联数据量大，也可用 Joins 或分两阶段手动 IN 查询进一步控制内存。" />
+go install github.com/yourname/todo@latest
+参考实现的核心函数如下，可直接并入 `store/json.go`：
+GOARCH=386 go build -o demo-386 size.go
+GOARCH=amd64 go build -o demo-64 size.go
+两个文件都能生成、体积却不同，原因是 `GOARCH` 改变了生成的机器指令，也改变了 `int` 的宽度。`ls` 是 Unix 命令，Windows 下换成 `dir`。这条实验正好解释了本讲工程实践里那句"写协议必须用 int32、uint64"：协议解析不能依赖一个会随编译目标改变的宽度。
+go tool benchstat old.txt new.txt
+**实验一：curl 观察 keep-alive 复用。** 启动第 4 节那个带超时的服务，把同一个 URL 写两次，curl 会在一条命令里串行发两个请求：
+**实验一：curl 观察方法与路径契约。** 启动第 2 节的 Chi 服务（或任一 Go 1.22 `ServeMux` 服务），分别发合法与非法方法的请求：
+**实验一：curl 观察 401 / 403 与 Cookie 属性。** 启动第 2 节的 Session 服务，依次发三条请求：
+**实验一：curl 上传、幂等重传与断点续传。** 启动第 2 节与第 3 节的服务，依次验证三条契约：
+# 通读全教程：小结链接体例统一
+分配来的内存由谁回收、何时回收？[下一讲：垃圾回收：三色标记、屏障与 GOGC](/core/gc)
+GC 之外，还有一个每天用却很少追问的语法是 defer。[下一讲：defer 实现与 open-coded 优化](/core/defer-internals)
+看清了函数返回前的事，再往前一步就是 main 之前。[下一讲：程序启动、init 顺序与包初始化](/core/startup)
+初始化跑完之后，机器真正执行的是编译器和链接器产出的指令。[下一讲：编译、链接、SSA 与内联](/core/compiler)
+编译器也留了一道绕过类型系统的后门，代价与边界正是最后一讲。[下一讲：unsafe、cgo 与跨边界成本](/core/unsafe-cgo)
+至此 L3 核心机制收束，接下来进入 Go 最鲜明的部分。[下一讲：并发与并行：CSP 思想](/concurrency/)
+# 七路全文通读后的硬矛盾订正（第二批）
+<FillBlank no="31-3" tpl="Go 1.20 起，unsafe 包提供了 unsafe.String 与 unsafe.___ 用于零拷贝构造字符串、取字符串数据指针；标准转换 string(b) 则一定会发生一次 ___。" :answers='["StringData","拷贝"]' hint="填一个函数名与一个动作" explain="unsafe.StringData 取字符串数据指针；标准的 []byte 与 string 互转会分配新数组并拷贝字节。" />
+关键字段可对照 `runtime/runtime2.go` 的 `_defer`：`heap`、`openDefer`、`sp`、`pc`、`fn`、`link`；非开放编码时由 `runtime/panic.go` 的 `deferreturn` 与 `runOpenDeferFrame` 执行。注意 panic、runtime.Goexit 等异常路径即便已开放编码，也会临时把展开的 defer 还原成栈上 `_defer` 再执行，正确性不受影响。
+<ConceptDiagram type="pipeline" title="配置来源的优先级链" labels="默认值::代码内建兜底|配置文件::viper 读取|环境变量::部署时注入|启动参数::flag 最终覆盖" caption="优先级从低到高，最终只留一份经过 Validate 的运行时配置" />
+一个实用的优先级约定是：代码内默认值最低，其次配置文件，再被环境变量覆盖，最后由启动参数兜底覆盖。这样本地调试可以用 flag 临时改一个值，而部署平台用环境变量统一注入，两者不冲突。
+<Predict no="81-2" q="代码 3.1 里两份快照相隔 60 秒，请求数从 1000 涨到 4600、错误数从 10 涨到 58，算出的 Rate 与错误率大致是？" :options='["Rate 60/s，错误率约 1.3%","Rate 4600/s，错误率 5.8%","Rate 76/s，错误率 0.1%","Rate 3600/s，错误率 48%"]' answer="0" output="Rate=60.0/s Errors=0.01 Duration=0.120s；触发错误率告警: true" explain="60 秒新增 3600 个请求即 60 QPS；新增 48 个错误占比 48/3600 约 1.33%，超过 1% 阈值，因此触发告警。" />
+go build -o startup ./cmd/startup
+// 概念线契约；第 112 讲用 8 字节定长头加 body 手工实现，不引入 protobuf 运行时。
+以下代码同属 `package kv`，用 `go.mod` 声明 `module kvstore`（`go 1.21`）组织，与第 4 节的 `contract.go` 放同一目录，`go test ./...` 一键编译并跑通全部用例与基准。`memory.go` 与 `codec.go` 是第 111 讲原文件的复用，一字未改，用来证明加网络层不动存储实现。
+> 第 112 讲把 KV 变成了网络服务：`Client` 也实现了 `Storage`，调用方拿到的还是 `Apply(Command)`，本地内存还是远程 TCP 完全透明。但只要进程一退出，或者机器一掉电，`Memory` 那张 map 里的数据就全部蒸发；更糟的是所有写命令都挤在一把全局 `RWMutex` 上，写密集时 16 个核只能排队用 1 个。第 112 讲自己在结尾列了四个待修点，其中「重启丢数据」和「单锁串行」是这一讲必须还的债，「错误帧退化成字符串」顺手一起修掉。做法是在 `Storage` 背后换一层实现：写命令先追加到**写前日志 WAL**并校验，再改分片内存表；启动时按「快照 → 重放 → 裁脏尾 → 开新段」四步把状态追回来；定期打快照截断旧日志。先把丑话说在前面：持久性不是免费的，这一讲全部设计都围绕一条可度量的取舍——**已确认的写一条都不丢（RPO），代价是每次写都要等一次磁盘；把等待合并成组提交，就得接受崩溃时丢一个窗口**。下面先给约束，再推架构，最后逐段给可编译的实现。`Apply(Command)` 从头到尾一个字不改。
+<CheckList id="L113-goal" title="本讲目标" :items='["用长度加 CRC32C 的记录格式实现 WAL 追加写，并给出 fsync 三档策略与各自的 RPO","实现崩溃恢复四步链路：加载快照、按位点重放、裁剪脏尾巴、新建段续写","用 32 把分片锁把写竞争摊开，并量化单条 WAL 流带来的写放大","兑现第 112 讲的遗留修复：把哨兵错误编码进帧 status 位，让 errors.Is 跨网络仍成立","定位磁盘满、部分写、位翻转、快照半写、锁顺序五类真实边界"]' />
+<ArchBlueprint title="持久化版 KV 的四层架构" caption="接入层承接第 112 讲 TCP 帧；命令与并发层决定写顺序与锁粒度；持久化层只追加不改写；恢复层在启动时反向回填状态" :layers='[{"name":"接入层","note":"承接第 112 讲的 TCP 帧，只做编解码与错误码翻译","protocol":"长度前缀帧 v1 / 8 字节头","items":[{"label":"帧解码器","sub":"magic 与 version 校验","detail":"职责：把定长头加 body 还原成 Command 并拒绝超大帧；技术选型：io.ReadFull 加 16MiB 上限，不引第三方编解码库；失败处理：魔数或长度越界立即断连，计入坏帧指标。","tone":"blue"},{"label":"错误码编码器","sub":"status 位数值化","detail":"职责：把哨兵错误映射成稳定状态码写进响应帧；技术选型：codeOf 与 errOf 一张表两端共用，16 到 22 为本讲占用；失败处理：未知错误收敛为 255，客户端降级成普通错误并告警。","tone":"blue"},{"label":"连接处理器","sub":"每连接一协程","detail":"职责：串行读取帧并交回 Storage.Apply；技术选型：沿用第 112 讲每连接一个 goroutine；失败处理：读超时或半包断连，SetDeadline 兜住慢客户端。","tone":"blue"}]},{"name":"命令与并发层","note":"决定写顺序、锁粒度与 fsync 时机","protocol":"Command 值传递 / 分片路由","items":[{"label":"命令校验器","sub":"空 key 与非法 Op","detail":"职责：在写日志前拒绝空 key 与未知 Op；技术选型：validOp 与哨兵错误，沿用第 111 讲错误模型；失败处理：返回 ErrEmptyKey 或 ErrBadOp，绝不落一条脏日志。","tone":"green"},{"label":"写串行器","sub":"日志序等于状态序","detail":"职责：把追加日志与改内存串成不可切分的原子步骤；技术选型：WALStorage 外层 sync.Mutex；失败处理：日志写失败立即返回，状态机保持崩溃前一致。","tone":"green"},{"label":"锁分片表","sub":"32 个哈希桶","detail":"职责：把整表读写锁拆成 32 把分片锁；技术选型：FNV-1a 取模，进出 byte 切片一律值拷贝；失败处理：读路径不取写串行锁，锁顺序固定为外层写锁再分片锁。","tone":"green"},{"label":"组提交调度器","sub":"后台 fsync 协程","detail":"职责：按窗口把多条写合并成一次 fsync；技术选型：SyncGroup 档位加 time.Ticker 与 WaitGroup；失败处理：关闭时先收尾 Sync 再退出，pending 未落盘按 RPO 窗口兜底。","tone":"green"}]},{"name":"持久化层","note":"只追加、不改写，记录自带长度与校验和","protocol":"长度加 CRC32C 记录流 / O_APPEND","items":[{"label":"WAL 追加器","sub":"单写入口 Append","detail":"职责：把 Command 编成记录追加到当前段并返回全局位点；技术选型：os.File 以 O_APPEND 打开，配 SyncEvery 与 SyncGroup 与 SyncNone 三档；失败处理：ENOSPC 返回 ErrNoSpace，短写回滚到写入前边界并返回 ErrPartialWrite。","tone":"orange"},{"label":"段轮转器","sub":"64MiB 一段","detail":"职责：段达到阈值时 Sync 并关闭旧段、创建下一段；技术选型：wal 加序号加 log 命名，序号排序即重放顺序；失败处理：旧段 Sync 失败则中止轮转，写不继续。","tone":"orange"},{"label":"CRC 校验器","sub":"CRC32C 逐记录","detail":"职责：写入算校验和、读取先验校验和再解码；技术选型：crc32.Castagnoli 多项式，长度字段挡半条记录；失败处理：校验不符返回 ErrCorrupt 并停止重放，绝不带入脏数据。","tone":"orange"},{"label":"快照器","sub":"tmp 加 Rename","detail":"职责：把位点与全量键值写成一致视图并原子替换；技术选型：encoding/gob 编码，写临时文件 Sync 后 os.Rename；失败处理：半份快照由 LoadSnapshot 解码失败退回全量重放。","tone":"orange"}]},{"name":"恢复层","note":"启动时按固定四步把状态追回崩溃前","items":[{"label":"快照加载器","sub":"位点加全量数据","detail":"职责：读取最近快照得到起始位点与键值；技术选型：LoadSnapshot 返回 Offset 与 Data；失败处理：文件缺失或解码失败则忽略快照，从零重放全部日志。","tone":"purple"},{"label":"重放器","sub":"顺序幂等重放","detail":"职责：从位点起把记录交回状态机；技术选型：Replay 用 io.ReadFull 逐条读，OpSet 与 OpDel 幂等；失败处理：遇半条或 CRC 失败返回干净位点并停止。","tone":"purple"},{"label":"脏尾裁剪器","sub":"TruncateTo","detail":"职责：把日志目录裁到干净位点，丢弃崩溃尾巴；技术选型：os.Truncate 加删除后续段；失败处理：裁剪失败则拒绝启动，避免新写追加到脏尾巴之后。","tone":"purple"},{"label":"位点管理器","sub":"全局字节偏移","detail":"职责：维护跨段连续的全局位点供快照与 compaction 使用；技术选型：base 累加旧段大小加当前段 offset；失败处理：位点与数据在同一把写锁内读取，避免漏放或重放越界。","tone":"purple"}]}]' />
+00 00 00 10   <- length = 16（op1 + keyLen2 + valLen4 + key7 + value?）
+00 07         <- keyLen = 7
+**设计意图**：第 112 讲把 `err.Error()` 文本塞进 `status=2` 的响应帧，导致 `ErrNotFound` 到客户端退化成普通 error，`errors.Is` 失效。这里把错误编码成稳定数值。**关键取舍**：编码表两端共用一份、数值冻结并预留 23 以上给第 114 讲，代价是多维护一张表，换来的是跨网络仍可精确判定错误类型，磁盘满、部分写这类需要特殊重试策略的错误才不会被当成普通失败。
+// 第 112 讲把错误文本塞进 status=2 的响应帧，导致 ErrNotFound 跨网络退化成
+// 普通 error、errors.Is 失效。本讲把错误编码成稳定数值写进帧头的 status 字节，
+本讲的全部示例代码已整理为可运行工程：[`examples/l10-projects/lesson-113-kv-3-async`](https://github.com/lfire/go/tree/main/examples/l10-projects/lesson-113-kv-3-async)。clone 仓库后进入 `examples/l10-projects`，按该目录 `README.md` 里的命令 `go run` / `go test` 即可逐段验证。章节内的代码与讲解仍按教学需要完整保留，这里提供的是工程化、可直接运行的版本。
+3. 32 把分片锁让读绕开写串行锁，并量化了单条 WAL 流的写放大与吞吐上限；顺手把第 112 讲退化的错误文本改成帧状态码，让 `errors.Is` 跨网络重新成立。
+本讲的全部示例代码已整理为可运行工程：[`examples/l10-projects/lesson-114-kv-4-distributed`](https://github.com/lfire/go/tree/main/examples/l10-projects/lesson-114-kv-4-distributed)。clone 仓库后进入 `examples/l10-projects`，按该目录 `README.md` 里的命令 `go run` / `go test` 即可逐段验证。章节内的代码与讲解仍按教学需要完整保留，这里提供的是工程化、可直接运行的版本。
+逐项读：`./main.go:6:14` 是位置，后面那句说明这次转换得到的是"一个码点对应的字符"，而不是"一串数字"。正确写法是 `strconv.Itoa(n)`。把 `n` 换成 `n := 65` 再跑一次 `go vet`，输出为空即通过，一正一反把"显式转换"的必要性验证清楚。
+第三条与第二组实验相关，先看一段可编译的别名写法，弄清"导入路径"与"代码里用的名字"是两件事：
+边界要点：三代实现的版本线是 Go 1.13 栈分配、Go 1.14 开放编码；`panic`、`runtime.Goexit`、`recover` 路径会把已展开的 defer 临时还原成栈上 `_defer` 再执行，语义不受优化影响；**`os.Exit` 不执行任何 defer**，是最容易忽略的例外；命名返回值下 defer 可悄悄改返回值（第 21 讲）；循环内 defer 把释放整体推迟到函数末；`-gcflags=-m` 与 `objdump` 措辞随版本变化，反汇编的 grep 结果还依赖内联决策；多 goroutine 各自持有独立 `_defer` 链，互不影响。
+逐字段解释：首行 `go1.23.4` 是编译器版本，直接决定本讲所有优化能力；`build` 行里 `GOARCH`/`GOOS`/`CGO_ENABLED` 是平台与 cgo 前提，`-compiler=gc` 说明用的正是这套编译器。`go tool nm -size` 的三列是地址、符号类型与「函数名加字节大小」，`T` 是代码、`R` 是只读数据、`D` 是可写数据；在 `inline` 这个样本里通常只列出 `main.main` 与被 `//go:noinline` 强行保留的 `main.add`，而 `main.double` 因被完全内联且无其它引用，不再作为独立符号出现——把 `-gcflags=-m` 的「can inline」与链接产物对上了。`-d=ssa/check_bce/debug=1` 若被支持，会打印 `Found IsInBounds` 之类的行，指出具体哪一行的边界检查被消除。
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 全文通读收尾订正
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 七路全文通读最终订正
+mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+<OutputBox title="运行结果" output="GET /v1/users 返回 200，响应体是包含一条用户记录的 JSON 数组\nGET /v1/users/42 返回 200，id 为 42\nGET /v1/users/abc 返回 400，提示 invalid id" note="路由参数是字符串，转成业务类型时的错误必须自己处理，框架不会替你兜底" />
+<OutputBox title="握手响应与 SSE 原始帧" output="HTTP/1.1 101 Switching Protocols\nUpgrade: websocket\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\n\nid: 0\nevent: tick\ndata: 2026-11-11T10:00:00Z\n\n: ping" note="101 之后不再有 HTTP 头；SSE 以空行分隔事件，冒号行是心跳注释" />
+**实验一：EXPLAIN QUERY PLAN 看索引与占位符。** 用第 2 节的 SQLite 库，对比加索引前后同一个查询的执行计划：
+sqlite3 app.db "EXPLAIN QUERY PLAN SELECT * FROM users WHERE email = 'a@b.com';"
+sqlite3 app.db "CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);"
+<OutputBox title="三次请求的关键状态行与头" output="POST /login → 204 No Content\nSet-Cookie: sid=...; Path=/; HttpOnly; Secure; SameSite=Lax\nGET /me 无 Cookie → 401 Unauthorized\nGET /admin 普通角色 → 403 Forbidden" note="204 表示登录成功且无响应体；三个头各挡一类攻击" />
+逐字段解释：`204 No Content` 是登录成功的正确状态码（没有内容可返回）；`HttpOnly` 让 JS 读不到 `sid`，XSS 拿不到会话；`Secure` 保证 Cookie 只在 HTTPS 上发送；`SameSite=Lax` 阻止跨站请求自动携带，缓解 CSRF；`401` 说明没带或带了无效身份，客户端该去登录；`403` 说明身份有效但角色不够，客户端该提示无权限——两者绝不能互换。把 `Secure` 去掉再在 HTTP 下抓包，会看到 Cookie 以明文出现在链路上，这条属性的作用就无需记忆了。
+限流是否真的生效，用 curl 看状态码最直接。容量 3、每秒补 2 个令牌时连续快速请求：
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 五轮迭代打磨的最终订正
+| Python | 动态、解释 | 源码加解释器 | 受 GIL 限制 | 低 | 写得最快，跑得慢，部署依赖多 |
+<ConceptDiagram type="map-hmap" title="map 是哈希表" caption="定位桶、比 tophash、再比 key；格子之间没有顺序" />
+遇到大响应体或上传的 JSON 流，别用 `Marshal` 攒出整个 `[]byte`，改用 `json.NewEncoder(w)` 直接写 `http.ResponseWriter`；读取侧用 `json.NewDecoder(r.Body)`，配合 `More()` 循环处理 NDJSON。这既省一次内存拷贝，也让 `UseNumber`、`DisallowUnknownFields` 这些开关有地方可挂。
+<OutputBox title="典型 size class 对照（源码 class_to_size 摘录）" output="请求 1..8 B   → 8 B\n请求 9..16 B  → 16 B\n请求 17..24 B → 24 B\n请求 25..32 B → 32 B\n最大小对象   → 32 KB（maxSmallSize，精确边界见 malloc.go）" note="17 字节会被放到比它大的档位，多出的部分是内部碎片；这就是分档换速度的代价。" />
+<OutputBox title="gctrace 一行拆解" output="gc 3 @0.012s 5%: 0.01+1.2+0.02 ms clock ... 4 → 5 → 3 MB, 6 MB goal, 8 P\n0.01 = 标记开始 STW；1.2 = 并发标记；0.02 = 标记终止 STW\n4 → 5 → 3 依次是标记开始堆、标记结束堆、存活堆\n5%  = 本轮 GC 占用的 CPU 时间比例" note="真正「世界暂停」的只有开头与结尾两小段，中间标记与 mutator 并发执行。" />
+<OutputBox title="-gcflags=-m 的典型输出" output="can inline double with cost 4 as: func(int) int { return x * 2 }\ncannot inline add: marked go:noinline\nmain.main 中可见 CALL main.add，无 CALL main.double" note="cost 是内联成本估算，超过预算或含昂贵构造的函数会被拒绝内联。" />
+<OutputBox title="三段程序的输出示例（核数因机器而异）" output="goroutine 1 [running]:\nmain.main()\n    tmp/main.go:12 +0x...\ngoroutine 数 = 1\nP 数量（GOMAXPROCS）= 8\nCPU 逻辑核数 = 8\n---\n包级变量初始化\ninit 函数\nmain 函数\n参数个数 = 1\n---\n堆已向 OS 申请的字节数 = 3670016\n已完成 GC 次数 = 0\n分配器已初始化 = true" note="HeapSys 的具体数值随平台变化，但它一定大于 0，说明 mallocinit 已经跑过；NumGC 为 0 则说明还没触发过回收。" />
+<OutputBox title="第一段程序的输出示例（数值因平台而异）" output="原 GOGC = 100\nGC 次数 = 0\n当前堆分配 = 401408\n下次触发目标 = 4194304\n分配后 GC 次数 = 45\n分配后堆 = 76218368\n新的下次目标 = 149946368" note="NextGC 随存活堆上升，是调步算法重算触发点的证据。" />
+**明确不做什么**：不做 DAG 依赖编排与任务间先后约束（那是工作流引擎）；不做跨语言执行器沙箱，示例只跑 Go 函数；不自己实现共识算法；不做任务优先级抢占与公平调度；不做跨数据中心多活。所有选主语义依赖单一 etcd 集群，跨机房部署需另行评估 etcd 的延迟与脑裂边界。
+<Term word="写放大" text="写一条逻辑数据实际写到磁盘的字节倍数；WAL 追加、快照全量重写、compaction 拷贝都会叠加进分子，是 LSM 系存储最核心的成本指标" />
+| 内联后函数符号还在二进制里 | 被完全内联且无其它引用的函数，其独立符号可能不再出现 | `go tool nm -size | grep main.` 的结果 |
+`-race` 能抓什么、抓不到什么，在这个例子里也要分清：它能抓 `sharedSum` 里「读改写同一变量且无 happens-before」的冲突访问；但**抓不到逻辑竞态**——比如两个访问各自都被锁保护了、只是组合顺序错了（检查后使用 TOCTOU），或者下面这类「重复执行 / 部分成功」的业务级时序错误，因为那里未必有无同步的冲突读写。它更不会告诉你的程序「该不该并发」。
+**隔离级别是现象定义，不是跨库承诺。** ANSI SQL-92 用三种异常现象（脏读、不可重复读、幻读）定义四级隔离；级别越高，锁范围越大、持有越久（或 MVCC 快照越保守），并发吞吐越低。Go 的 `sql.LevelXxx` 只是常量，最终由驱动翻译成 `SET TRANSACTION ISOLATION LEVEL ...`，并非所有驱动支持全部级别（SQLite 基本只支持默认与 serializable），指定不支持的会直接报错。实现差异更大：MySQL InnoDB 的 Repeatable Read 靠 MVCC 加间隙锁，实际能挡住大部分幻读；Postgres 的 Repeatable Read 用事务级快照，行为又不同。所以第 3 节那张表是「现象定义」，迁移数据库时必须重新验证，别把它当跨库保证。
+# 终端 1/2/3：以不同 id 启动三个选主进程
+一句话记边界：`schedtrace` 证明「队列有没有积压」，`trace` 证明「某个 G 为什么等了这么久」，两者都不证明「服务该调 GOMAXPROCS 了」——那个结论要靠压测的 QPS 与 p99。
+# 入口链路修正（118 讲结尾改写）
+[下一讲：动手实践 · 结课与综合练习](/practice/)
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 入口链路修正（118 讲结尾改写）
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 四路复学后的内容设计修正（撤回错误标注/新增教学/修矛盾）
+<Exercise title="让定时任务干净停下" task="用 time.NewTicker 每 10ms 打印一次，累计 3 次后退出并释放定时器，要求 defer 释放、用 for range 接收。" :hints='["ticker.C 可用 for range 接收","defer ticker.Stop() 不能漏","用计数变量达到 3 就 return"]' solution="计数器 := 0\nticker := time.NewTicker(10 * time.Millisecond)\ndefer ticker.Stop()\nfor range ticker.C {\n    计数器 = 计数器 + 1\n    fmt.Println(计数器)\n    if 计数器 == 3 {\n        return\n    }\n}" explain="Ticker.C 是只读 channel，for range 阻塞式接收；计数到 3 时 return，defer 保证 Stop 释放 runtime timer。这正是替代循环里不断 time.After 的思路。" />
+<Exercise title="给下游调用加上超时" task="基于 parent 派生 50ms 超时的 context，defer 释放 cancel，并用 NewRequestWithContext 把 ctx 绑定到一次请求。" :hints='["用 context.WithTimeout 并 defer cancel()","标准库提供 http.NewRequestWithContext","ctx 绑定进请求后超时或断开都能取消"]' solution="ctx, cancel := context.WithTimeout(parent, 50*time.Millisecond)\ndefer cancel()\nreq, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)\nif err != nil {\n    return err\n}\nresp, err := http.DefaultClient.Do(req)\nif err != nil {\n    return err\n}\ndefer resp.Body.Close()\nreturn nil" explain="WithTimeout 给下游独立预算，defer cancel 保证提前返回也释放计时器；ctx 绑进请求后超时或断开，底层传输立刻中止。" />
+<LineByLine title="表驱动测试的最小骨架" code="cases := []struct{ a, b, want int }{\n    {1, 2, 3},\n    {0, 0, 0},\n}\nfor _, c := range cases {\n    if Add(c.a, c.b) != c.want {\n        t.Errorf(...)\n    }\n}" :notes='["把输入与期望收进同一张表","第一组：1 加 2 期望 3","第二组：边界 0 加 0 期望 0","表定义结束","逐行遍历，c 是当次用例","直接比较，不引入额外断言库","失败时报告具体数值","条件闭合","循环结束"]' />
+<Exercise title="给 Sum 写一个带内存统计的基准" task="函数 Sum(nums []int) int 返回切片元素之和。请写 BenchmarkSum：打开内存分配统计、重置计时器，并保证结果不会被编译器消除。" :hints='["函数签名是 func BenchmarkSum(b *testing.B)","准备切片放在计时之前，调用 b.ReportAllocs 与 b.ResetTimer","用 _ = Sum(nums) 消费返回值"]' solution="func BenchmarkSum(b *testing.B) {\n    nums := []int{1, 2, 3, 4}\n    b.ReportAllocs()\n    b.ResetTimer()\n    for i := 0; i != b.N; i++ {\n        _ = Sum(nums)\n    }\n}" explain="准备数据不计时，结果被消费，分配统计打开，这才是可对比的基准。" />
+<Exercise title="写一条可串联且脱敏的日志" task="用 slog 记录一次订单创建：带 trace_id 字段、金额字段，并把手机号脱敏后再记录。事件名保持稳定，不要拼进 message。" :hints='["用 logger.With(trace_id, tid) 派生带公共字段的 logger","手机号先经 mask 处理再作为字段值","其他业务信息都以键值对追加"]' solution="logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))\nlog := logger.With(trace_id, tid)\nlog.Info(order_created,\n    amount, 280,\n    phone, mask(phone),\n)" explain="事件名稳定、字段独立，trace_id 可被检索，敏感值先脱敏，这条日志才既能串联又不泄露隐私。" />
+<Exercise title="给 Config 补上启动校验" task="为 Port 与 Timeout 两个字段写一个 Validate 方法，任一为 0 就返回错误，避免非法配置流到运行期。" :hints='["方法签名用值接收者即可，返回 error","用 fmt.Errorf 给出可读的错误信息","两个字段都要检查"]' solution="func (c Config) Validate() error {\n    if c.Port == 0 {\n        return fmt.Errorf(port_invalid)\n    }\n    if c.Timeout == 0 {\n        return fmt.Errorf(timeout_invalid)\n    }\n    return nil\n}" explain="校验集中在 Load 末尾调用，非法配置在进程启动阶段就失败，而不是等请求打进来才崩。" />
+<KnowledgeCard :points='["代码与配置分离，同一份镜像靠环境注入跑多套环境","优先级明确：默认值、配置文件、环境变量、启动参数","只在入口解析一次，解析完立刻 Validate","热加载整份替换，读侧永远看到完整配置"]' :pitfalls='["配置硬编码：DSN、密钥、环境判断写死在代码里","逐字段热更新，导致读侧看到新旧混杂","密钥明文进配置文件，Validate 只判非空"]' summary="配置的工程目标是可移植：换环境不改代码、不重新构建，且在启动那一刻就知道配置是否合法。" />
+<Exercise title="给 Chi 分组加一个只作用于写操作的鉴权中间件" task="在 /v1/users 分组下，让 GET 请求无需鉴权，POST 与 DELETE 需要校验请求头中的令牌。请写出中间件函数与分组注册代码。" :hints='["中间件签名是 func(http.Handler) http.Handler，从 r.Header.Get 取令牌","校验失败用 http.Error 写 401 并 return，注意不要漏掉 return","可以把写操作单独放进一个子分组，在该子分组上调用 Use"]' solution="func auth(next http.Handler) http.Handler {\nreturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\nif r.Header.Get(headerToken) == empty {\nhttp.Error(w, msg, http.StatusUnauthorized)\nreturn\n}\nnext.ServeHTTP(w, r)\n})\n}\nr.Route(resourcePath, func(r chi.Router) {\nr.Get(slash, listUsers)\nr.Group(func(r chi.Router) {\nr.Use(auth)\nr.Post(slash, createUser)\n})\n})" explain="Chi 的子分组 Use 只对组内路由生效，这正是按资源边界收拢横切能力的标准做法。" />
+<Exercise title="给下单接口加幂等键" task="实现中间件：读取请求头里的 Idempotency-Key，若该键已处理过则直接回放上次响应，否则放行并在业务完成后记录结果。请写出中间件骨架并说明并发下要注意什么。" :hints='["命中缓存时不要再调用 next，直接写回上次的 status 与 body","查重与记录必须原子；内存 map 要加锁，生产用 Redis SETNX 或数据库唯一索引","键要有过期时间，否则去重表会无限膨胀"]' solution="func idempotent(next http.HandlerFunc) http.HandlerFunc {\nreturn func(w http.ResponseWriter, r *http.Request) {\nkey := r.Header.Get(idempotencyHeader)\nif key == empty {\nnext(w, r)\nreturn\n}\nif cached, ok := lookup(key); ok {\nreplay(w, cached)\nreturn\n}\nrec := new(recorder)\nrec.ResponseWriter = w\nnext(rec, r)\nstoreResult(key, rec.status, rec.body)\n}\n}" explain="并发下必须用 Redis SETNX 或唯一索引保证「查重 + 标记」原子，否则两个同时到达的相同键都会放行；回放时要连状态码一起缓存。" />
+<LineByLine code="r.Body = http.MaxBytesReader(w, r.Body, limit)\ntmp, err := os.CreateTemp(dir, pattern)\nif err != nil {\nreturn err\n}\ndefer os.Remove(tmp.Name())\nn, err := io.Copy(io.MultiWriter(tmp, hash), file)\nreturn n, err" :notes='["给请求体套上硬上限，超限时读取会返回错误","创建带随机后缀的临时文件，避免并发互相覆盖","检查创建错误，磁盘满或权限不足都在这里暴露","失败直接返回，不要继续往下写","注册清理，函数从任何路径返回都会删掉临时文件","一次流式搬运同时落盘与计算哈希，内存占用恒定","把字节数与错误一起交给调用方判断"]' title="流式上传逐行看" />
+<Exercise title="写出逆序补偿" task="Saga 在第三步失败时，前两步已成功。请说明补偿的执行顺序，并写出对应的调用形式。" :hints='["补偿要与正向顺序相反","想一想栈的弹出次序"]' solution="已成功的步骤要逆序补偿：\ndone[2].Compensate()\ndone[1].Compensate()\ndone[0].Compensate()\n先撤销最近一步，再依次向前" explain="先做的正向操作后撤销，后做的先撤销，才能让状态按原路退回；顺序写反会留下脏数据。" />
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 第一路复验残留矛盾订正
+<Exercise title="为 Max 写一张用例表" task="函数 Max(a, b int) int 返回较大值。请写一份表驱动测试，至少覆盖「一大一小」与「相等」两种情形，用 t.Run 命名子测试。" :hints='["用一个匿名结构体切片装 a、b、want","循环里用 t.Run 传入用例名","用 t.Errorf 打印 got 与 want"]' solution="func TestMax(t *testing.T) {\n    cases := []struct{ name string; a, b, want int }{\n        {name: `一大一小`, a: 1, b: 2, want: 2},\n        {name: `相等`, a: 5, b: 5, want: 5},\n    }\n    for _, c := range cases {\n        t.Run(c.name, func(t *testing.T) {\n            if got := Max(c.a, c.b); got != c.want {\n                t.Errorf(...)\n            }\n        })\n    }\n}" explain="用例表把输入与期望并排写清楚，新增边界只需加一行；t.Run 让每个情形独立报告。" />
+<LineByLine title="逐行看一个 Benchmark" code="func BenchmarkJoin(b *testing.B) {\n    parts := []string{a, b, c}\n    b.ReportAllocs()\n    b.ResetTimer()\n    for i := 0; i != b.N; i++ {\n        _ = Join(parts)\n    }\n}" :notes='["基准函数固定以 Benchmark 开头，参数固定为指针","准备数据放在计时之外","打开 B/op 与 allocs/op 统计","把上面的准备耗时从计时里扣掉","循环次数由框架按稳定时长决定","结果必须被消费，避免被编译器整段消除","循环体闭合","函数闭合"]' />
+`b.N` 由框架动态调整而不是写死循环次数，是因为单次操作可能只有几纳秒：固定跑一千次，总时长短到被时钟分辨率与调度抖动淹没，测出来的数字不可信。`go test` 会不断加大 `N`，直到单次测量稳定在约 1 秒量级，再据此换算 `ns/op`；这也解释了为什么基准要配合 `-count` 跑多轮——单轮本身就带噪声。必须写 `_ = Join(parts)` 消费结果，是因为编译器会做死代码消除：返回值若从未被使用，整个循环可能被优化成空循环，`ns/op` 漂亮却是测了个寂寞。`b.ResetTimer()` 把准备数据的耗时排除在外，否则构造大切片的时间会被摊进每次操作，预处理越重、结论越偏。`b.ReportAllocs()` 单独做成开关，是因为分配统计需要额外的运行时插桩，默认关闭以避免测量动作本身干扰结果；而 `B/op` 与 `allocs/op` 恰恰是判断 GC 压力与逃逸点的关键证据（呼应第 27 讲）。
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 第一路复验残留矛盾订正
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 最终复学 031-060 五处订正
+<KnowledgeCard :points='["三代实现：堆 _defer 链表、栈 _defer、开放编码直接内联","开放编码用 8 位 deferBits 记录待执行项，正常路径近乎零成本","适用条件：不超过 8 条、不在循环、无 recover 直接调用、展开成本达标","异常路径 panic 与 Goexit 会还原成栈上 _defer 执行，语义不变"]' :pitfalls='["在 for 循环里 defer，既退化又延迟到函数末才执行","不测就凭旧经验删掉 defer，牺牲可读性换几纳秒"]' summary="defer 快不快由编译器能否静态展开决定，用 -gcflags=-m 与 objdump 验证而非猜测。" />
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 最终复学 031-060 五处订正
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 最终复学与 DCE 边界说明
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 最终复学与 DCE 边界说明
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 四路最终复学后的照抄失败与内容一致性订正
+<Exercise title="跳过偶数求和" task="用 for 与 continue 求 1 到 10 中所有奇数的和并打印。" :hints='["用一个 sum 累加","偶数时 continue"]' solution="sum := 0\nfor _, i := range []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10} {\n    if i%2 == 0 {\n        continue\n    }\n    sum += i\n}\nfmt.Println(sum)" explain="偶数被跳过，只累加 1、3、5、7、9，输出 25。" />
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 复验后两处小瑕疵订正
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 复验后两处小瑕疵订正
+# 终端 1/2/3：以不同 id 启动三个选主进程
+# 两路针对性复验后的六处残留订正
+ldd /out/app || echo "静态链接，无动态依赖"
+curl -s 'http://localhost:8080/config?dataId=order&version=5' --max-time 30
+# 终端 1/2/3：以不同 id 启动三个选主进程
+/out/app: ELF 64-bit LSB executable, x86-64, statically linked, Go BuildID=..., not stripped
+# 通关验收收尾（085/087 配套测试说明）
+# 终端 1/2/3：以不同 id 启动三个选主进程

@@ -176,6 +176,8 @@ Mutex 的 `state` 是一个 int32 位图：低位是 `mutexLocked`，另有 `mut
 
 下面这组命令把「哪把锁最热」变成可复现的读数，比手工打点更省事：
 
+> 说明：本讲后面「配套基准」小节给出了完整可运行的 benchmark，examples 里也已拆成 `case-NN/`。在 `examples/<阶段目录>` 下执行下面的命令即可产出 trace / mutexprofile 文件；在自己新建的空目录跑会显示 `[no test files]`。
+
 ```bash
 go test -run='^$' -bench=BenchmarkLock -mutexprofile=mutex.prof -count=1
 go tool pprof -top -sample_index=contentions,delay mutex.prof
@@ -287,6 +289,36 @@ go tool pprof -top mutex.prof
 
 ## 一页纸速记
 <KnowledgeCard :points='["hchan 用 recvq/sendq 直接配对，buf 只兜底", "selectgo 随机 pollorder 查就绪，lockorder 按地址加锁", "Mutex 超过 1ms 等待切饥饿模式"]' :pitfalls='["临界区里做 I/O：把竞争放大", "单核场景指望自旋：会被直接跳过", "不看 profile 就换无锁结构"]' summary="性能拐点往往不在算法，而在共享状态的配对与排队方式上。" />
+
+### 配套基准：把命令跑出真实的 profile
+
+下面这段是可直接运行的基准文件（examples 里已拆成 `case-NN/`）。正文实验里的 `go test -run='^$' -bench=BenchmarkLock ...` 跑的就是它；在 `examples/<阶段目录>` 下执行即可产出 trace / mutexprofile，不必自己另写一套。
+
+```go
+package main
+
+import (
+	"sync"
+	"sync/atomic"
+	"testing"
+)
+
+var sink int64
+
+// BenchmarkLock 给 mutexprofile 制造可采样的锁竞争。
+func BenchmarkLock(b *testing.B) {
+	var mu sync.Mutex
+	var counter int64
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			mu.Lock()
+			counter++
+			mu.Unlock()
+		}
+	})
+	atomic.StoreInt64(&sink, counter)
+}
+```
 
 ## 小结与下一讲
 1. chansend/chanrecv 先尝试无锁快速路径，再在 c.lock 下做直接交接、入队或 gopark。

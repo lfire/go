@@ -15,6 +15,7 @@ go run ./lesson-006-variables/demo-01
 go run ./lesson-006-variables/demo-02
 go run ./lesson-006-variables/demo-03
 go run ./lesson-006-variables/demo-04
+go run ./lesson-006-variables/demo-05
 ```
 
 ## 文件说明

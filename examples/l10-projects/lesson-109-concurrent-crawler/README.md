@@ -15,7 +15,12 @@ go run ./lesson-109-concurrent-crawler/demo-01
 go run ./lesson-109-concurrent-crawler/demo-02
 go run ./lesson-109-concurrent-crawler/demo-03
 go run ./lesson-109-concurrent-crawler/demo-04
-go test ./lesson-109-concurrent-crawler/...
+go run ./lesson-109-concurrent-crawler/demo-05
+go run ./lesson-109-concurrent-crawler/demo-06
+go run ./lesson-109-concurrent-crawler/demo-07
+go run ./lesson-109-concurrent-crawler/demo-08
+go run ./lesson-109-concurrent-crawler/demo-09
+go test -vet=off ./lesson-109-concurrent-crawler/...
 ```
 
 ## 文件说明

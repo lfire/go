@@ -1,0 +1,99 @@
+Go 零基础通关 · 正文撰写规范（所有讲次必须严格遵守）
+=====================================================
+
+一、总要求
+- 文件位置：docs/<阶段目录>/<slug>.md，路径以 course-spec.json 的 file 字段为准。
+- 语言：简体中文，正式、清晰、不啰嗦；面向零基础但不幼稚。
+- 每讲 900~1600 字；必须写完整内容，禁止出现「待编写」「占位」「TODO」「略」等字样。
+- 每讲必须包含：至少 3 段可独立编译的 ```go 代码块（带中文注释，package main 或明确包名）；
+  至少 1 张图（<ConceptDiagram type="..." />，type 只能取 course-spec.json 的 diagram_types 列表中与本讲相关的项）；
+  至少 3 个不同的交互组件；至少 1 个表格；至少 1 个「工程实践 / 真实场景」小节。
+- 示例代码必须正确：不要写伪代码，不要省略 import，不要用不存在的 API；
+  涉及并发、错误、接口的地方尤其要检查。用 go 1.21+ 语法。
+- 站外链接不写；站内引用写 /目录/页面（不带 .md，不带 base）。
+
+二、固定模板（严格遵守章节顺序，标题可按内容微调）
+---
+title: 第 NN 讲 · 标题
+description: 一句话说明
+---
+
+<StageHeader stage="L2 · 语法核心" level="★★☆☆☆" time="35 分钟" goal="本讲目标" prereq="前置讲次" />
+
+# 第 NN 讲 · 标题
+
+> 一段导言：为什么需要这个知识，学完能解决什么问题。
+
+## 这一讲你会得到什么
+<CheckList id="唯一id" title="本讲目标" :items='["目标1","目标2","目标3"]' />
+
+## 1. 先建立直觉
+（类比 + 生活化解释 + 至少一张图）
+<ConceptDiagram type="相关图" title="..." />
+
+## 2. 语法与规则
+（代码块 + 输出 + 逐行讲解，至少 2 段代码）
+<OutputBox title="运行结果" output="..." />
+<LineByLine code="..." :notes='["第1行讲什么","第2行讲什么"]' />
+
+## 3. 深入一步
+（原理、边界、为什么这样设计；至少一个表格）
+<Term word="术语" text="一句话解释" />
+<Callout type="warn" title="易错点" text="..." />
+
+## 4. 工程实践
+（真实场景、性能/可维护性/坑、最佳实践）
+<Compare :panels='[{"label":"写法 A","code":"...","note":"..."},{"label":"写法 B","code":"...","note":"..."}]' />
+
+## 动手练一练
+<Exercise title="..." task="..." :hints='["提示1","提示2"]' solution="..." explain="..." />
+
+## 随堂检测
+<Quiz no="NN-1" q="..." :options='["A","B","C","D"]' answer="0" explain="..." />
+<Predict no="NN-2" q="..." :options='["输出1","输出2","输出3"]' answer="1" output="真实输出" explain="..." />
+
+## 一页纸速记
+<KnowledgeCard :points='["要点1","要点2","要点3"]' :pitfalls='["坑1","坑2"]' summary="一句话" />
+
+## 小结与下一讲
+（3 条要点 + 下一讲链接）
+
+三、组件 API（全局注册，Markdown 里直接写标签，属性一律用 :xxx='[...]' 或字符串）
+- <StageHeader stage level time goal prereq />：页面头部信息与打卡按钮。
+- <CheckList id title :items='[...]' />：可勾选清单，id 必须全站唯一（建议用讲次号）。
+- <ConceptDiagram type title labels caption />：可放大 SVG 概念图；type 必须来自 diagram_types。
+- <Callout type="tip|warn|idea|note" title text />：提示框；也可以写插槽 <Callout type="tip">正文</Callout>。
+- <Term word text />：术语悬浮解释。
+- <Compare :panels='[{"label":"...","code":"...","note":"..."}]' title note />：多栏代码/方案对照。
+- <CodeTabs :tabs='[{"label":"...","code":"...","note":"..."}]' title />：代码切换卡。
+- <Quiz no q :options='[...]' answer="0" explain multi />：选择题，answer 是正确项下标（0 起），多选时用 "0,2"。
+- <Predict no q :options='[...]' answer="1" output explain />：先猜运行结果再揭晓。
+- <FillBlank no tpl="含 ___ 占位的文本" :answers='["答案1","答案2"]' hint explain />：填空，答案可用 ~ 分隔可接受写法。
+- <Exercise title task :hints='[...]' solution explain />：折叠式编程练习，solution 里用 \n 换行。
+- <StepBox title :steps='[{"title":"第1步","body":"说明","tip":"提示"}]' startLabel />：分步演示。
+- <StepLab scene="..." />：逐语句状态演示台（scene 可选 slice-grow / gmp-schedule / channel-flow）。
+- <FlowTimeline :steps='[{"title":"步骤","desc":"说明","tone":"blue"}]' direction="horizontal|vertical" />：流程/时间线。
+- <OutputBox title output note />：终端风格运行结果（可折叠「先猜输出」）。
+- <LineByLine code="多行代码" :notes='["每行一条讲解"]' title />：逐行代码讲解，notes 数量与代码行数一致。
+- <KnowledgeCard :points='[...]' :pitfalls='[...]' summary />：一页纸速记卡。
+- <ArchBlueprint title caption :layers='[...]' />：分层架构蓝图。layers 每层形如
+  {"name":"接入层","note":"说明","protocol":"HTTP/1.1 + JSON","items":[{"label":"API 网关","sub":"鉴权/限流","detail":"职责/选型/失败处理","tone":"blue"}]}；
+  tone 可选 blue/green/orange/purple/red/gray；detail 可点击展开，必须写实质内容；最后一层不写 protocol。
+- <SequenceDiagram title caption :actors='["Client","Gateway","DB"]' :steps='[...]' />：时序图。
+  steps 每条 {"from":"Client","to":"Gateway","label":"POST /orders","note":"带幂等键","kind":"call"}；
+  kind 可选 call / return（虚线）/ self（自处理，from===to）/ async；from/to 必须是 actors 里的名字；label 不超过 14 字。
+  建议 actors 3~6 个、steps 6~12 条。
+- <RichText text /> 一般不用；<PathMap /> <ScenarioMatrix /> <ProgressTracker /> <HomePage /> 只在特定页面使用。
+
+四、格式硬约束
+- 组件属性中的 JSON 数组/对象用单引号包裹，内部字符串用双引号；属性值里不要出现裸 < >。
+- 代码块语言标记：Go 用 ```go，输出/文本用 ```text，命令用 ```bash，配置用 ```yaml / ```json。
+- 表格用标准 Markdown；中英文之间留空格。
+- 不要在正文里写 frontmatter 以外的 YAML；不要重复写 # 一级标题。
+- 每讲结尾用 [下一讲：标题](/路径) 指向 course-spec.json 里编号 +1 的讲次；最后一讲指向 /practice/。
+
+五、内容质量要求
+- 讲「为什么」优先于讲「是什么」；每个结论给出可验证的依据（代码输出、命令、源码路径或设计取舍）。
+- 主动指出易错点、版本差异（如 Go 1.22 循环变量变化）与工程边界。
+- 难度必须贴合 course-spec.json 的 level：1-2 级多图示多类比，3-4 级加原理，5 级加源码与权衡。
+- 各讲之间不重复的知识点：按 topics 字段写，不要越界抢别的讲次的内容。

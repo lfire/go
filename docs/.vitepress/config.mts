@@ -84,6 +84,7 @@ export default defineConfig({
       },
       { text: '工程实战', link: '/projects/' },
       { text: '练习与速查', link: '/practice/' },
+      { text: '毕业验收', link: '/practice/interview' },
       { text: '关于', link: '/about/' },
     ],
     sidebar: {
@@ -266,7 +267,7 @@ export default defineConfig({
           { text: '语法速查表', link: '/practice/cheatsheet' },
           { text: '常见坑与反模式', link: '/practice/pitfalls' },
           { text: '零基础常见问题', link: '/practice/faq' },
-          { text: '面试与能力自评', link: '/practice/interview' },
+          { text: '毕业验收与能力自评', link: '/practice/interview' },
           { text: 'Go 生态与选型地图', link: '/practice/ecosystem' },
         ] },
       ],

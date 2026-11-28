@@ -94,6 +94,7 @@ const loop = [
       <h2>准备好写第一行 Go 了吗？</h2>
       <p style="color:var(--go-muted);font-size:14px;line-height:1.8;margin-bottom:1.3rem">先花十分钟装好环境，第 003 讲就会带着你把每一行代码看明白。</p>
       <a class="hp-btn main" style="background:var(--go-brand)" :href="withBase('/guide/setup')">从装环境开始 →</a>
+      <a class="hp-btn alt" :href="withBase('/practice/interview')">看看毕业验收标准</a>
     </section>
 
     <div style="text-align:center;color:var(--go-muted);font-size:12px;line-height:1.8;margin:2rem 0 .5rem">

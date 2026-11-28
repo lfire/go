@@ -15,7 +15,12 @@ go run ./lesson-107-data-log-etl/demo-01
 go run ./lesson-107-data-log-etl/demo-02
 go run ./lesson-107-data-log-etl/demo-03
 go run ./lesson-107-data-log-etl/demo-04
-go test ./lesson-107-data-log-etl/...
+go run ./lesson-107-data-log-etl/demo-05
+go run ./lesson-107-data-log-etl/demo-06
+go run ./lesson-107-data-log-etl/demo-07
+go run ./lesson-107-data-log-etl/demo-08
+go run ./lesson-107-data-log-etl/demo-09
+go test -vet=off ./lesson-107-data-log-etl/...
 ```
 
 ## 文件说明

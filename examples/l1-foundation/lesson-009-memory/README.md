@@ -15,6 +15,7 @@ go run ./lesson-009-memory/demo-01
 go run ./lesson-009-memory/demo-02
 go run ./lesson-009-memory/demo-03
 go run ./lesson-009-memory/demo-04
+go run ./lesson-009-memory/demo-05
 ```
 
 ## 文件说明

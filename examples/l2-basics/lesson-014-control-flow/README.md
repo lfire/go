@@ -15,6 +15,9 @@ go run ./lesson-014-control-flow/demo-01
 go run ./lesson-014-control-flow/demo-02
 go run ./lesson-014-control-flow/demo-03
 go run ./lesson-014-control-flow/demo-04
+go run ./lesson-014-control-flow/demo-05
+go run ./lesson-014-control-flow/demo-06
+go run ./lesson-014-control-flow/demo-07
 ```
 
 ## 文件说明

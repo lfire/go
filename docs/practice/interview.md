@@ -11,6 +11,144 @@ description: 按语言基础、运行时、并发、工程化、分布式、架�
 
 <Callout type="tip" title="怎么用这一页" text="先逐维度勾选清单，诚实标记不会的项；再看表格里的答案要点，把讲不圆的补回对应讲次；最后限时二十分钟，把综合设计题按步骤口头讲一遍。" />
 
+## 毕业验收：从零基础到高级工程师的五个台阶
+
+「学完 118 讲」和「达到高级工程师」不是一回事。下面五个台阶，每级都有一个**可拿出来的证据**；只有能独立完成第 4、5 级，才算达成本教程的目标。每学完一个阶段回来勾一次，别只按讲次计数。
+
+| 台阶 | 你能独立完成什么 | 必须拿出的证据 | 对应内容 |
+| --- | --- | --- | --- |
+| 1 · 能跑通 | 写出结构完整的小程序：值、类型、控制流、函数、错误、包 | `go run` / `go test` 通过，随堂检测独立答对 | 001–025 |
+| 2 · 能写对 | 写出并发安全、无泄漏、可取消的程序，并说清**为什么**对 | `go test -race -count=20` 无报告；每条阻塞路径都有退出口；能画出 happens-before 关系 | 026–049 + [并发工具怎么选](/concurrency/) |
+| 3 · 能诊断 | 用工具定位真实问题：竞态、分配、锁竞争、GC、逃逸 | 能解读一段 `-gcflags=-m` / pprof / trace 输出；用 `benchstat` 判断优化是否显著 | 050–060 / 094–100 |
+| 4 · 能取舍 | 面对需求先写约束与失败矩阵，再选实现，说清代价与替代方案 | 一页 ADR；能答出「什么时候**别**用它」 | [并发决策表](/concurrency/) · [分布式决策表](/distributed/) · 061–102 |
+| 5 · 能交付 | 把 demo 换成真组件，跑完上线前演练，故障时按设计收敛并复盘 | 完成[从 demo 到生产](/projects/)的 5 步清单；一次真实的 kill 主节点／分区演练 + 一页复盘 | 103–118 |
+
+### 第 4 级怎么交：一页 ADR 的六栏模板
+
+ADR（Architecture Decision Record）不是设计文档，是把**一次取舍**钉下来的短记录。写满下面六栏即可；超过一页通常说明还没想清楚。
+
+| 栏 | 要回答什么 | 例子 |
+| --- | --- | --- |
+| 背景与约束 | 什么业务事实逼我做决定？先写成可度量的话 | 下单允许 500ms 内读到旧库存，但绝不能超卖 |
+| 决策 | 选了哪条路，一句话 | 库存扣减走单库事务，不引入 Saga |
+| 理由 | 为什么它比替代方案更适合这个约束 | 单库事务能覆盖订单与库存；Saga 要写补偿、故障面更大 |
+| 代价 | 明确写下放弃了什么 | 订单与库存必须同库，未来拆库要重做 |
+| 验证 | 用什么证据证明它成立 | `go test -race -count=20` + 超卖压测 + 故障注入 |
+| 触发重审 | 出现什么信号时回来改这个决定 | 单库写 QPS 超过 8k，或要求跨机房多活 |
+
+<Callout type="tip" title="判断力的证据" text="不是「选了什么」，而是能同时说清代价、替代方案与重审条件。L10 每讲的「关键取舍」段落就是现成的 ADR 素材：挑任意三讲各写一页，第 4 级就算过关。" />
+
+<CheckList id="graduation-five-steps" title="毕业验收打卡（每级都要拿出证据）" :items='["第 1 级 · 能跑通：go run / go test 通过，随堂检测独立答对","第 2 级 · 能写对：go test -race -count=20 无报告，每条阻塞路径都有退出口","第 3 级 · 能诊断：能解读 -gcflags=-m / pprof / trace 输出，用 benchstat 判定优化显著性","第 4 级 · 能取舍：写出一页 ADR，能答「什么时候别用它」","第 5 级 · 能交付：完成从 demo 到生产的 5 步演练，一次故障演练 + 一页复盘"]' />
+
+### 毕业任务：五个里程碑，每个都要留下可运行产物
+
+在一个独立目录建 `go.mod`（写 `go 1.22`）。**版本说明**：examples 的 l5/l6 阶段因新版第三方依赖声明了 `go 1.26`，那是示例工程自己的约束；毕业工程只用标准库，写 1.22 即可，两者不冲突。
+
+按下面五步**演进同一个短链服务**，每一步的产物、命令与判据都写死了。做不出来就说明对应讲次还没学会。
+
+| 里程碑 | 必须交付 | 验证命令 | 预期结果与判据 |
+| --- | --- | --- | --- |
+| 1 · 单机版 | `store.go`（内存 map + CRUD）、`store_test.go`（表驱动：正常值、空值、不存在的键）、`main.go` | `go test ./...` | 全部 PASS；新增用例只加一行数据，不改测试逻辑 |
+| 2 · 并发安全 | 加 `RWMutex`、atomic 计数、每条阻塞路径的退出口；100 个 goroutine 并发读写的测试 | `go test -race -count=20 ./...` 与 `go vet ./...` | 20 轮无 `WARNING: DATA RACE`；vet 无输出 |
+| 3 · 服务化 | HTTP 路由（生成 / 跳转 / 指标）、JSON 原子写落盘、缓存与令牌桶、四类超时 + 优雅退出 | 见下方「里程碑 3 完整命令」 | POST 200、跳转 302、**kill 后重启仍 302**（落盘生效）、指标随请求增长、SIGTERM 优雅退出 |
+| 4 · 可诊断 | benchmark、pprof 采样、故障注入用例、`ADR.md` | 见下方「里程碑 4 完整命令」 | 有 ns/op 基线与 p 值；`go test -race` 无报告；ADR 六栏填满 |
+| 5 · 交付演练 | `POSTMORTEM.md`、`runbook.md`、灰度/回滚记录 | 见下方「里程碑 5 完整命令」 | 灰度、回滚、崩溃恢复三次读取都 302；复盘一页 |
+
+> 里程碑 1 只测内存版，**「重启后数据仍在」是里程碑 3 落盘之后才成立的判据**，别提前写进单测。里程碑 1–4 用 `httptest` 与内存实现即可，里程碑 5 才需要起一个真 Redis 或数据库。
+
+### 里程碑 3 完整命令
+
+URL 必须加引号：查询串里的 `&` 不加引号会被 shell 当成后台运行符。
+
+```bash
+mkdir -p /tmp/grad                 # 落盘目录必须先建，否则原子写的 .tmp 会失败、POST 返回 500
+go build -o app_old .
+
+# 用显式 PID，别用 %1：多次后台启动后 job 号会漂移，kill %1 可能杀错或报 no such job
+STORE_PATH=/tmp/grad/store.json ./app_old & PID=$!
+# 等就绪：后台进程启动需要时间，立刻 curl 会拿到空响应（HTTP 000）
+for i in $(seq 1 20); do curl -sf http://127.0.0.1:18081/metrics >/dev/null && break; sleep 0.2; done
+
+curl -s -X POST 'http://127.0.0.1:18081/shorten?code=x&url=https://go.dev'
+curl -s -i 'http://127.0.0.1:18081/x' | head -5     # 期望 302 + Location
+curl -s 'http://127.0.0.1:18081/metrics'            # 期望 reads/writes 随请求增长
+
+kill -9 "$PID"; wait "$PID" 2>/dev/null              # 故障演练：模拟宕机，wait 收割 job
+STORE_PATH=/tmp/grad/store.json ./app_old & PID=$!
+for i in $(seq 1 20); do curl -sf http://127.0.0.1:18081/metrics >/dev/null && break; sleep 0.2; done
+curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:18081/x'   # 重启后仍 302
+kill "$PID" && wait "$PID"                            # 期望日志显示优雅退出
+```
+
+### 里程碑 4 完整命令
+
+```bash
+go install golang.org/x/perf/cmd/benchstat@latest
+go test -run='^$' -bench=. -benchmem -count=6 ./... > old.txt
+# 只改一处实现（例如把 strings.Builder 换成 + 拼接），再取第二组样本
+go test -run='^$' -bench=. -benchmem -count=6 ./... > new.txt
+benchstat old.txt new.txt                 # p 值显著才写「有收益」，否则写「无显著差异」
+go test -run='^$' -bench=. -cpuprofile=cpu.pprof ./...
+go tool pprof -top cpu.pprof              # 能说出最热的函数
+go test -race -count=20 ./...             # 无 DATA RACE
+```
+
+### 里程碑 5 完整命令
+
+```bash
+mkdir -p /tmp/grad
+cp app_old app_new                        # 模拟新旧两套实现（契约不变才能换）
+
+start() {
+  STORE_PATH=/tmp/grad/store.json "$1" & PID=$!
+  for i in $(seq 1 20); do curl -sf http://127.0.0.1:18081/metrics >/dev/null && break; sleep 0.2; done
+}
+
+start ./app_new
+curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:18081/x'   # 灰度：新版仍 302
+kill "$PID" && wait "$PID"                 # 必须 wait，否则残留进程占着 18081 会让下一轮假阳性
+
+start ./app_old
+curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:18081/x'   # 回滚：旧版仍 302
+kill "$PID" && wait "$PID"
+```
+
+判据：三次读取都是 302，且**回滚不需要改数据结构、不需要迁移**。双写校验一旦出现不一致就立即停止放量（101 讲）。
+
+### 三份交付物模板（可直接复制成文件）
+
+**`ADR.md`** —— 照上方「一页 ADR 的六栏模板」填满六栏即可，重点是「代价」与「触发重审」不能空。
+
+**`POSTMORTEM.md`**：
+
+```text
+# 复盘：<一次故障或一次演练>
+## 现象
+发生了什么、影响哪个接口、持续多久。
+## 判据
+我凭哪条指标 / 日志 / 错误码知道出了问题。
+## 根因
+顺着调用链定位到的那一层，不是「重启就好了」。
+## 修复
+改了哪几行、为什么这样改。
+## 防复发
+补了哪条测试、告警或演练；下次哪条信号会提前触发。
+```
+
+**`runbook.md`**：
+
+```text
+起：STORE_PATH=/tmp/grad/store.json ./app_old &
+停：kill "$PID" && wait "$PID"   # 用显式 PID，与 M3/M5 命令块一致
+看：curl -s http://127.0.0.1:18081/metrics
+回滚：切回 app_old 二进制即可，数据格式不变、无需迁移
+崩溃恢复：kill -9 后用同一 STORE_PATH 重启，curl /x 应仍 302
+```
+
+<Callout type="warn" title="卡在第 4、5 级时不要往前刷讲次" text="回看对应阶段的决策表与实战章节——要补的是判断与演练，不是新语法。教程已经把「怎么用」讲完了；剩下的差距只能靠动手做一遍补上，看再多遍也不会自动长出来。" />
+
+<Callout type="tip" title="诚实的边界" text="教程能把你带到「能独立交付与判断」的门槛。跨机房多活、真实账单对账、团队协作维护几十个服务的经验，任何教程都替代不了——那是工作里才能补的一层。把毕业任务做完，你就具备去补那层经验的资格。" />
+
 ## 维度一 · 语言基础
 
 <CheckList id="interview-language" title="语言基础自评" :items='["能说清值传递与引用语义的区别", "能解释切片扩容与共享底层数组的行为", "能讲明接口隐式实现与 typed nil 陷阱", "能说出 defer 的执行顺序与参数求值时机", "能区分 %w 与 %v 在错误链上的作用"]' />

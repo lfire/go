@@ -341,6 +341,8 @@ func main() {
 
 **实验一：用消费者组命令观察 lag。** lag 是「还能不能追上生产速度」的第一指标，也是失败矩阵里多项故障的共同信号：
 
+> 动手约定：服务启动后会占住当前终端，客户端命令请另开一个终端执行，用完按 Ctrl+C 停止；端口被占用时按[阶段六导览](/server/)里的办法改端口。
+
 ```bash
 kafka-consumer-groups --bootstrap-server 127.0.0.1:9092 --describe --group order-service
 ```

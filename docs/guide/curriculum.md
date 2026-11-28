@@ -227,7 +227,7 @@ description: 从零基础到资深的完整 Go 学习路线，11 个阶段、118
 | [语法速查表](/practice/cheatsheet) | 一页纸查语法、内建函数与标准库 |
 | [常见坑与反模式](/practice/pitfalls) | 高频踩坑清单与修正写法 |
 | [零基础常见问题](/practice/faq) | 环境、报错、概念困惑速查 |
-| [面试与能力自评](/practice/interview) | 按能力维度自评 + 常见考点 |
+| [面试与能力自评](/practice/interview) | 六维度自评 + 常见考点 + **毕业验收五台阶**（零基础到高级工程师） |
 | [Go 生态与选型地图](/practice/ecosystem) | 框架、库、工具的分类与选型建议 |
 
 <ProgressTracker />

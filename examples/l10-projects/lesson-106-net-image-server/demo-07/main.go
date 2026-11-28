@@ -140,6 +140,7 @@ func uploadHandler(store *contentStore) http.Handler {
 			http.Error(w, "关闭临时文件失败", http.StatusInternalServerError)
 			return
 		}
+		// 这里的 contentStore 是 6.6 为演示装配准备的内存版（Put 收 []byte），所以才把临时文件整张回读。生产实现必须保持本讲反复强调的常数内存：用 os.Open(tmp.Name()) 拿到 io.Reader，直接传给 6.1 的 ObjectStore.Put(key, r, ct)，不要 os.ReadFile / io.ReadAll 整图。
 		data, err := os.ReadFile(tmp.Name())
 		if err != nil {
 			http.Error(w, "回读失败", http.StatusInternalServerError)

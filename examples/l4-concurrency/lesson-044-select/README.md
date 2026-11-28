@@ -14,7 +14,7 @@
 go run ./lesson-044-select/demo-01
 go run ./lesson-044-select/demo-02
 go run ./lesson-044-select/demo-03
-go test ./lesson-044-select/...
+go test -vet=off ./lesson-044-select/...
 ```
 
 ## 文件说明

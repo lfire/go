@@ -13,6 +13,9 @@ description: 把 pipeline、扇出扇入、worker pool、errgroup、singleflight
 <CheckList id="lesson-48" title="本讲目标" :items='["用 channel 把处理拆成可组合的 pipeline 阶段","写出完整的 fan-out、fan-in 与 worker pool","用标准库实现带首个错误返回的迷你 errgroup","理解 singleflight 与限速背压的适用场景"]' />
 
 ## 1. 先建立直觉
+
+> 本阶段的选择口诀（先记住这四行，每讲展开一条）：传递数据／所有权 → channel；保护共享状态 → `Mutex`（单个数值用 atomic）；广播结束 → `close(done)` 或 context；等待一批任务 → `WaitGroup` + context。判断顺序是「先问能不能不共享 → 再看共享的是什么 → 最后用 `-race` 证明」，完整决策表见[阶段四导览](/concurrency/)。
+
 把并发程序想成灌装线：generator 洗瓶，square 灌装，主协程装箱，工位间用 channel 连接；瓶子满了上游停下等，就是背压。提速多开支路（扇出）最后汇回主带（扇入）。worker pool 是「固定几人共用待办传送带」，errgroup 是「谁出事全员停工」，singleflight 是「同款饮料只做一杯大家分」。
 
 <ConceptDiagram type="pipeline" title="管道、扇出与扇入的数据流" caption="阶段用 channel 连接，扇出把任务分给多 worker，扇入把结果汇回一处，末端可加限速" />

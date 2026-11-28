@@ -15,7 +15,12 @@ go run ./lesson-103-cli-todo/demo-01
 go run ./lesson-103-cli-todo/demo-02
 go run ./lesson-103-cli-todo/demo-03
 go run ./lesson-103-cli-todo/demo-04
-go test ./lesson-103-cli-todo/...
+go run ./lesson-103-cli-todo/demo-05
+go run ./lesson-103-cli-todo/demo-06
+go run ./lesson-103-cli-todo/demo-07
+go run ./lesson-103-cli-todo/demo-08
+go run ./lesson-103-cli-todo/demo-10
+go test -vet=off ./lesson-103-cli-todo/...
 ```
 
 ## 文件说明

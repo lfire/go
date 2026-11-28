@@ -12,12 +12,14 @@
 git clone https://github.com/lfire/go.git
 cd go/examples/<阶段目录>
 go build ./...
-go test ./...
+go test -vet=off ./...
 go run ./lesson-001-opening/demo-01   # 按讲次 README 里的命令运行
 ```
 
-每个阶段是独立的 Go module（Go 1.21+），互不干扰；
+每个阶段是独立的 Go module，互不干扰；
 每讲目录下 `demo-NN/` 是可运行程序、`case-NN/` 是测试与基准、`pkg-*/` 是库代码。
+
+> **Go 版本要求**：教程正文以 Go 1.21 及以上为基线，但各阶段 `go.mod` 的 `go` 指令由第三方依赖决定，并不完全一致——多数阶段是 1.21，`l10-projects` 是 1.23，`l5-engineering` 与 `l6-server` 因 `go-redis`、`golang.org/x/tools` 等较新依赖要求 1.26。若你的工具链版本较低，遇到 `requires go >= X` 就按提示升级，或只跑该阶段零依赖的 demo。每讲 README 的运行命令都在对应阶段目录下执行，`go run` 的完整清单见各讲 README。
 
 > 少数 `demo-NN/` 是章节里**刻意演示错误写法**的教学片段（源码注释会标明，例如用错 `fmt` 格式符、`string(int)` 的码点陷阱），`go vet` / `go test` 会对它们告警，属预期。批量验证请用 `go build ./...` 与 `go test -vet=off ./...`；各讲 README 也标注了这些目录。
 

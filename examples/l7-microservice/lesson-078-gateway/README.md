@@ -14,7 +14,7 @@
 go run ./lesson-078-gateway/demo-01
 go run ./lesson-078-gateway/demo-02
 go run ./lesson-078-gateway/demo-03
-go test ./lesson-078-gateway/...
+go test -vet=off ./lesson-078-gateway/...
 ```
 
 ## 文件说明

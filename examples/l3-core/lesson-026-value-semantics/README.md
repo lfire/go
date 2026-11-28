@@ -15,6 +15,9 @@ go run ./lesson-026-value-semantics/demo-01
 go run ./lesson-026-value-semantics/demo-02
 go run ./lesson-026-value-semantics/demo-03
 go run ./lesson-026-value-semantics/demo-04
+go run ./lesson-026-value-semantics/demo-05
+go run ./lesson-026-value-semantics/demo-06
+go run ./lesson-026-value-semantics/demo-07
 ```
 
 ## 文件说明

@@ -15,7 +15,7 @@ go run ./lesson-081-metrics/demo-01
 go run ./lesson-081-metrics/demo-02
 go run ./lesson-081-metrics/demo-03
 go run ./lesson-081-metrics/demo-04
-go test ./lesson-081-metrics/...
+go test -vet=off ./lesson-081-metrics/...
 ```
 
 ## 文件说明

@@ -346,7 +346,12 @@ Previous write at 0x00c0000120a8 by goroutine 6:
 长轮询的行为也能用 curl 直接观察：请求带上已知版本，服务端在配置变更或超时后才返回。
 
 ```bash
-curl -s 'http://localhost:8080/config?dataId=order&version=5' --max-time 30
+# 可跑的等价实现：`go run ./lesson-077-config-center/demo-02`（长轮询的客户端侧逻辑）。
+# 注意：本讲所有 demo 都只打印几行就退出，**没有任何一个监听 8080**。
+# 下面这条 curl 是生产接口示意，OutputBox 是示意输出；要真的跑通，需按本讲第 2 节
+# 把长轮询 handler 注册进自己的 http.Server 并启动它（会占住终端，另开一个终端 curl）。
+# 没有现成服务时先读 OutputBox 与逐字段解释即可，不必照抄这条命令。
+# curl -s 'http://localhost:8080/config?dataId=order&version=5' --max-time 30
 ```
 
 ```text

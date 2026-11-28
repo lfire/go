@@ -7,11 +7,13 @@ description: 用 WAL 追加写、CRC32C 校验与 fsync 三档策略做崩溃恢
 
 # 第 113 讲 · 实战 11 · KV 贯穿线 ③ WAL、持久化与并发控制
 
-> 第 112 讲把 KV 变成了网络服务：`Client` 也实现了 `Storage`，调用方拿到的还是 `Apply(Command)`，本地内存还是远程 TCP 完全透明。但只要进程一退出，或者机器一掉电，`Memory` 那张 map 里的数据就全部蒸发；更糟的是所有写命令都挤在一把全局 `RWMutex` 上，写密集时 16 个核只能排队用 1 个。第 112 讲自己在结尾列了四个待修点，其中「重启丢数据」和「单锁串行」是这一讲必须还的债，「错误帧退化成字符串」顺手一起修掉。做法是在 `Storage` 背后换一层实现：写命令先追加到**写前日志 WAL**并校验，再改分片内存表；启动时按「快照 → 重放 → 裁脏尾 → 开新段」四步把状态追回来；定期打快照截断旧日志。先把丑话说在前面：持久性不是免费的，这一讲全部设计都围绕一条可度量的取舍——**已确认的写一条都不丢（RPO），代价是每次写都要等一次磁盘；把等待合并成组提交，就得接受崩溃时丢一个窗口**。下面先给约束，再推架构，最后逐段给可编译的实现。`Apply(Command)` 从头到尾一个字不改。
+> 生产装配：本讲用到的外部组件替身如何换成真组件、上线前要演练哪五步，见[从 demo 到生产](/projects/)。学完本讲别停在 demo，那里是第 5 级台阶的落点。
+
+> 第 112 讲把 KV 变成了网络服务：`Client` 也实现了 `Storage`，调用方拿到的还是 `Apply(Command)`，本地内存还是远程 TCP 完全透明。但只要进程一退出，或者机器一掉电，`Memory` 那张 map 里的数据就全部蒸发；更糟的是所有写命令都挤在一把全局 `RWMutex` 上，写密集时 16 个核只能排队用 1 个。第 112 讲自己在结尾列了四个待修点，其中「重启丢数据」和「单锁串行」是这一讲必须还的债；同时沿用第 112 讲已建立的结构化错误码，为 WAL 与磁盘类错误追加稳定码值。做法是在 `Storage` 背后换一层实现：写命令先追加到**写前日志 WAL**并校验，再改分片内存表；启动时按「快照 → 重放 → 裁脏尾 → 开新段」四步把状态追回来；定期打快照截断旧日志。先把丑话说在前面：持久性不是免费的，这一讲全部设计都围绕一条可度量的取舍——**已确认的写一条都不丢（RPO），代价是每次写都要等一次磁盘；把等待合并成组提交，就得接受崩溃时丢一个窗口**。下面先给约束，再推架构，最后逐段给可编译的实现。`Apply(Command)` 从头到尾一个字不改。
 
 ## 0. 项目定位与真实场景
 
-<CheckList id="L113-goal" title="本讲目标" :items='["用长度加 CRC32C 的记录格式实现 WAL 追加写，并给出 fsync 三档策略与各自的 RPO","实现崩溃恢复四步链路：加载快照、按位点重放、裁剪脏尾巴、新建段续写","用 32 把分片锁把写竞争摊开，并量化单条 WAL 流带来的写放大","兑现第 112 讲的遗留修复：把哨兵错误编码进帧 status 位，让 errors.Is 跨网络仍成立","定位磁盘满、部分写、位翻转、快照半写、锁顺序五类真实边界"]' />
+<CheckList id="L113-goal" title="本讲目标" :items='["用长度加 CRC32C 的记录格式实现 WAL 追加写，并给出 fsync 三档策略与各自的 RPO","实现崩溃恢复四步链路：加载快照、按位点重放、裁剪脏尾巴、新建段续写","用 32 把分片锁把写竞争摊开，并量化单条 WAL 流带来的写放大","沿用第 112 讲已建立的帧 status 结构化错误码，为 WAL 与磁盘错误追加稳定码值，让 errors.Is 跨网络仍成立","定位磁盘满、部分写、位翻转、快照半写、锁顺序五类真实边界"]' />
 
 这条贯穿线走到第三讲，系统已经不是教学玩具，而是要担责的落地存储。它承接的典型业务是**内部服务的本地持久化层**：会话状态、灰度开关、幂等去重表、限流计数这些「量不大但一条都不能丢」的数据。谁在用？是同机部署的业务进程，通过第 112 讲的 TCP 帧或进程内调用访问；运维同学负责容量与恢复演练。
 
@@ -22,6 +24,7 @@ description: 用 WAL 追加写、CRC32C 校验与 fsync 三档策略做崩溃恢
 <Term word="写前日志" text="Write-Ahead Log：先把操作追加到只增不改的日志，再修改内存状态；崩溃后靠顺序重放把状态追回来，是数据库持久性的地基" />
 
 ## 1. 需求与约束
+> 跟做提示：本讲起目录树里的 `module` 从[第 111–112 讲](/projects/kv-1-memory)的 `kvstore` 改成了 `kv`，这是演进时重新组织工程的示意。**练习时不必真的手动搬文件、改 module 名**：`examples/l10-projects` 里每一讲都自带自洽可跑的 `pkg-kv/` 工程，按该讲 README 的完整目录名执行 `go test -vet=off ./lesson-113-kv-3-async/...` 即可。正文目录树是用来理解「演进」的推演，不是必须照做的操作步骤；若你想完整复现演进过程，再按上面的方式手动搬文件也可以，两条路都对。
 
 先把「做到什么算合格」写成可验收的条目，再谈怎么实现。功能需求按编号锁死，评审时逐条对照；非功能指标给出口径与测量方式，避免「很快」「很稳」这类无法验收的词。
 
@@ -68,7 +71,7 @@ description: 用 WAL 追加写、CRC32C 校验与 fsync 三档策略做崩溃恢
 
 ## 2. 架构蓝图
 
-<ArchBlueprint title="持久化版 KV 的四层架构" caption="接入层承接第 112 讲 TCP 帧；命令与并发层决定写顺序与锁粒度；持久化层只追加不改写；恢复层在启动时反向回填状态" :layers='[{"name":"接入层","note":"承接第 112 讲的 TCP 帧，只做编解码与错误码翻译","protocol":"长度前缀帧 v1 / 8 字节头","items":[{"label":"帧解码器","sub":"magic 与 version 校验","detail":"职责：把定长头加 body 还原成 Command 并拒绝超大帧；技术选型：io.ReadFull 加 16MiB 上限，不引第三方编解码库；失败处理：魔数或长度越界立即断连，计入坏帧指标。","tone":"blue"},{"label":"错误码编码器","sub":"status 位数值化","detail":"职责：把哨兵错误映射成稳定状态码写进响应帧；技术选型：codeOf 与 errOf 一张表两端共用，16 到 22 为本讲占用；失败处理：未知错误收敛为 255，客户端降级成普通错误并告警。","tone":"blue"},{"label":"连接处理器","sub":"每连接一协程","detail":"职责：串行读取帧并交回 Storage.Apply；技术选型：沿用第 112 讲每连接一个 goroutine；失败处理：读超时或半包断连，SetDeadline 兜住慢客户端。","tone":"blue"}]},{"name":"命令与并发层","note":"决定写顺序、锁粒度与 fsync 时机","protocol":"Command 值传递 / 分片路由","items":[{"label":"命令校验器","sub":"空 key 与非法 Op","detail":"职责：在写日志前拒绝空 key 与未知 Op；技术选型：validOp 与哨兵错误，沿用第 111 讲错误模型；失败处理：返回 ErrEmptyKey 或 ErrBadOp，绝不落一条脏日志。","tone":"green"},{"label":"写串行器","sub":"日志序等于状态序","detail":"职责：把追加日志与改内存串成不可切分的原子步骤；技术选型：WALStorage 外层 sync.Mutex；失败处理：日志写失败立即返回，状态机保持崩溃前一致。","tone":"green"},{"label":"锁分片表","sub":"32 个哈希桶","detail":"职责：把整表读写锁拆成 32 把分片锁；技术选型：FNV-1a 取模，进出 byte 切片一律值拷贝；失败处理：读路径不取写串行锁，锁顺序固定为外层写锁再分片锁。","tone":"green"},{"label":"组提交调度器","sub":"后台 fsync 协程","detail":"职责：按窗口把多条写合并成一次 fsync；技术选型：SyncGroup 档位加 time.Ticker 与 WaitGroup；失败处理：关闭时先收尾 Sync 再退出，pending 未落盘按 RPO 窗口兜底。","tone":"green"}]},{"name":"持久化层","note":"只追加、不改写，记录自带长度与校验和","protocol":"长度加 CRC32C 记录流 / O_APPEND","items":[{"label":"WAL 追加器","sub":"单写入口 Append","detail":"职责：把 Command 编成记录追加到当前段并返回全局位点；技术选型：os.File 以 O_APPEND 打开，配 SyncEvery 与 SyncGroup 与 SyncNone 三档；失败处理：ENOSPC 返回 ErrNoSpace，短写回滚到写入前边界并返回 ErrPartialWrite。","tone":"orange"},{"label":"段轮转器","sub":"64MiB 一段","detail":"职责：段达到阈值时 Sync 并关闭旧段、创建下一段；技术选型：wal 加序号加 log 命名，序号排序即重放顺序；失败处理：旧段 Sync 失败则中止轮转，写不继续。","tone":"orange"},{"label":"CRC 校验器","sub":"CRC32C 逐记录","detail":"职责：写入算校验和、读取先验校验和再解码；技术选型：crc32.Castagnoli 多项式，长度字段挡半条记录；失败处理：校验不符返回 ErrCorrupt 并停止重放，绝不带入脏数据。","tone":"orange"},{"label":"快照器","sub":"tmp 加 Rename","detail":"职责：把位点与全量键值写成一致视图并原子替换；技术选型：encoding/gob 编码，写临时文件 Sync 后 os.Rename；失败处理：半份快照由 LoadSnapshot 解码失败退回全量重放。","tone":"orange"}]},{"name":"恢复层","note":"启动时按固定四步把状态追回崩溃前","items":[{"label":"快照加载器","sub":"位点加全量数据","detail":"职责：读取最近快照得到起始位点与键值；技术选型：LoadSnapshot 返回 Offset 与 Data；失败处理：文件缺失或解码失败则忽略快照，从零重放全部日志。","tone":"purple"},{"label":"重放器","sub":"顺序幂等重放","detail":"职责：从位点起把记录交回状态机；技术选型：Replay 用 io.ReadFull 逐条读，OpSet 与 OpDel 幂等；失败处理：遇半条或 CRC 失败返回干净位点并停止。","tone":"purple"},{"label":"脏尾裁剪器","sub":"TruncateTo","detail":"职责：把日志目录裁到干净位点，丢弃崩溃尾巴；技术选型：os.Truncate 加删除后续段；失败处理：裁剪失败则拒绝启动，避免新写追加到脏尾巴之后。","tone":"purple"},{"label":"位点管理器","sub":"全局字节偏移","detail":"职责：维护跨段连续的全局位点供快照与 compaction 使用；技术选型：base 累加旧段大小加当前段 offset；失败处理：位点与数据在同一把写锁内读取，避免漏放或重放越界。","tone":"purple"}]}]' />
+<ArchBlueprint title="持久化版 KV 的四层架构" caption="接入层承接第 112 讲 TCP 帧；命令与并发层决定写顺序与锁粒度；持久化层只追加不改写；恢复层在启动时反向回填状态" :layers='[{"name":"接入层","note":"承接第 112 讲的 TCP 帧，只做编解码与错误码翻译","protocol":"长度前缀帧 v1 / 12 字节帧头（注意 WAL 记录头是 8 字节，两者不同）","items":[{"label":"帧解码器","sub":"magic 与 version 校验","detail":"职责：把定长头加 body 还原成 Command 并拒绝超大帧；技术选型：io.ReadFull 加 16MiB 上限，不引第三方编解码库；失败处理：魔数或长度越界立即断连，计入坏帧指标。","tone":"blue"},{"label":"错误码编码器","sub":"status 位数值化","detail":"职责：把哨兵错误映射成稳定状态码写进响应帧；技术选型：codeOf 与 errOf 一张表两端共用，16 到 22 为本讲占用；失败处理：未知错误收敛为 255，客户端降级成普通错误并告警。","tone":"blue"},{"label":"连接处理器","sub":"每连接一协程","detail":"职责：串行读取帧并交回 Storage.Apply；技术选型：沿用第 112 讲每连接一个 goroutine；失败处理：读超时或半包断连，SetDeadline 兜住慢客户端。","tone":"blue"}]},{"name":"命令与并发层","note":"决定写顺序、锁粒度与 fsync 时机","protocol":"Command 值传递 / 分片路由","items":[{"label":"命令校验器","sub":"空 key 与非法 Op","detail":"职责：在写日志前拒绝空 key 与未知 Op；技术选型：validOp 与哨兵错误，沿用第 111 讲错误模型；失败处理：返回 ErrEmptyKey 或 ErrBadOp，绝不落一条脏日志。","tone":"green"},{"label":"写串行器","sub":"日志序等于状态序","detail":"职责：把追加日志与改内存串成不可切分的原子步骤；技术选型：WALStorage 外层 sync.Mutex；失败处理：日志写失败立即返回，状态机保持崩溃前一致。","tone":"green"},{"label":"锁分片表","sub":"32 个哈希桶","detail":"职责：把整表读写锁拆成 32 把分片锁；技术选型：FNV-1a 取模，进出 byte 切片一律值拷贝；失败处理：读路径不取写串行锁，锁顺序固定为外层写锁再分片锁。","tone":"green"},{"label":"组提交调度器","sub":"后台 fsync 协程","detail":"职责：按窗口把多条写合并成一次 fsync；技术选型：SyncGroup 档位加 time.Ticker 与 WaitGroup；失败处理：关闭时先收尾 Sync 再退出，pending 未落盘按 RPO 窗口兜底。","tone":"green"}]},{"name":"持久化层","note":"只追加、不改写，记录自带长度与校验和","protocol":"长度加 CRC32C 记录流 / O_APPEND","items":[{"label":"WAL 追加器","sub":"单写入口 Append","detail":"职责：把 Command 编成记录追加到当前段并返回全局位点；技术选型：os.File 以 O_APPEND 打开，配 SyncEvery 与 SyncGroup 与 SyncNone 三档；失败处理：ENOSPC 返回 ErrNoSpace，短写回滚到写入前边界并返回 ErrPartialWrite。","tone":"orange"},{"label":"段轮转器","sub":"64MiB 一段","detail":"职责：段达到阈值时 Sync 并关闭旧段、创建下一段；技术选型：wal 加序号加 log 命名，序号排序即重放顺序；失败处理：旧段 Sync 失败则中止轮转，写不继续。","tone":"orange"},{"label":"CRC 校验器","sub":"CRC32C 逐记录","detail":"职责：写入算校验和、读取先验校验和再解码；技术选型：crc32.Castagnoli 多项式，长度字段挡半条记录；失败处理：校验不符返回 ErrCorrupt 并停止重放，绝不带入脏数据。","tone":"orange"},{"label":"快照器","sub":"tmp 加 Rename","detail":"职责：把位点与全量键值写成一致视图并原子替换；技术选型：encoding/gob 编码，写临时文件 Sync 后 os.Rename；失败处理：半份快照由 LoadSnapshot 解码失败退回全量重放。","tone":"orange"}]},{"name":"恢复层","note":"启动时按固定四步把状态追回崩溃前","items":[{"label":"快照加载器","sub":"位点加全量数据","detail":"职责：读取最近快照得到起始位点与键值；技术选型：LoadSnapshot 返回 Offset 与 Data；失败处理：文件缺失或解码失败则忽略快照，从零重放全部日志。","tone":"purple"},{"label":"重放器","sub":"顺序幂等重放","detail":"职责：从位点起把记录交回状态机；技术选型：Replay 用 io.ReadFull 逐条读，OpSet 与 OpDel 幂等；失败处理：遇半条或 CRC 失败返回干净位点并停止。","tone":"purple"},{"label":"脏尾裁剪器","sub":"TruncateTo","detail":"职责：把日志目录裁到干净位点，丢弃崩溃尾巴；技术选型：os.Truncate 加删除后续段；失败处理：裁剪失败则拒绝启动，避免新写追加到脏尾巴之后。","tone":"purple"},{"label":"位点管理器","sub":"全局字节偏移","detail":"职责：维护跨段连续的全局位点供快照与 compaction 使用；技术选型：base 累加旧段大小加当前段 offset；失败处理：位点与数据在同一把写锁内读取，避免漏放或重放越界。","tone":"purple"}]}]' />
 
 逐层解读。**接入层**只做「字节到 Command」的翻译，它存在的理由是第 112 讲已经把 TCP 帧定型，本讲不该让磁盘逻辑泄漏到网络层；把错误码数值化放在这里，是因为 status 位本就属于帧格式。**命令与并发层**是新增的调度中枢，它决定「谁先写、锁哪一片、什么时候算写成功」；把写串行器单独列出，是为了让「日志顺序等于状态变更顺序」这条不变量有明确的负责人，而不是散落在各处加锁。**持久化层**刻意保持极窄的职责：只追加、不改写、不解析业务，记录格式自带长度与校验和，因此恢复层可以完全独立地读它。**恢复层**只在启动时运行一次，方向与写路径相反：写路径是「日志 → 内存」，恢复路径是「磁盘 → 内存」。
 
@@ -130,10 +133,10 @@ kv/
 
 ```text
 一条 SET user:1 benji 的记录（十六进制示意）
-00 00 00 10   <- length = 16（op1 + keyLen2 + valLen4 + key7 + value?）
+00 00 00 12   <- length = 18（op1 + keyLen2 + valLen4 + key6 + value5）
 xx xx xx xx   <- crc32c(payload)
 02            <- OpSet
-00 07         <- keyLen = 7
+00 06         <- keyLen = 6（"user:1" 是 6 字节）
 00 00 00 05   <- valLen = 5
 75 73 65 72 3a 31 62 65 6e 6a 69  <- key "user:1" + value "benji"
 ```
@@ -254,7 +257,7 @@ type Storage interface {
 
 ### 6.1 帧状态码表：兑现第 112 讲的遗留修复
 
-**设计意图**：第 112 讲把 `err.Error()` 文本塞进 `status=2` 的响应帧，导致 `ErrNotFound` 到客户端退化成普通 error，`errors.Is` 失效。这里把错误编码成稳定数值。**关键取舍**：编码表两端共用一份、数值冻结并预留 23 以上给第 114 讲，代价是多维护一张表，换来的是跨网络仍可精确判定错误类型，磁盘满、部分写这类需要特殊重试策略的错误才不会被当成普通失败。
+**设计意图**：第 112 讲已经用 `errcode.go` 把哨兵错误映射成 1 字节状态码，客户端 `decodeErr` 还原后 `errors.Is` 仍成立；本讲沿用这套码表，并把 WAL、磁盘满、CRC 失败等新错误追加为稳定数值。**关键取舍**：编码表两端共用一份、数值冻结并预留 23 以上给第 114 讲，代价是多维护一张表，换来的是跨网络仍可精确判定错误类型，磁盘满、部分写这类需要特殊重试策略的错误才不会被当成普通失败。
 
 ```go
 // 文件：framecode.go
@@ -265,8 +268,8 @@ import (
 	"fmt"
 )
 
-// 第 112 讲把错误文本塞进 status=2 的响应帧，导致 ErrNotFound 跨网络退化成
-// 普通 error、errors.Is 失效。本讲把错误编码成稳定数值写进帧头的 status 字节，
+// 沿用第 112 讲 errcode.go 已建立的结构化状态码（errors.Is 跨网络成立），
+// 本讲把 WAL / 磁盘类新错误追加为稳定数值写进帧头的 status 字节，
 // 客户端按同一张表还原成哨兵错误；数值与 Op 一样进入协议格式，长期不改。
 // 16~22 为本讲占用，23 及以上预留给第 114 讲的分布式错误。
 const (
@@ -912,7 +915,7 @@ func (t *ShardTable) Len() int {
 }
 ```
 
-<Term word="写放大" text="写一条逻辑数据实际写到磁盘的字节倍数；WAL 追加、快照全量重写、compaction 拷贝都会叠加进分子，是 LSM 系存储最核心的成本指标" />
+<Term word="写放大" text="写一条逻辑数据实际写到磁盘的字节倍数；WAL 追加、快照全量重写、compaction 拷贝都会叠加进分子，是 LSM（日志结构合并树）系存储最核心的成本指标" />
 
 ### 6.6 快照与 compaction：给日志设一个终点
 
@@ -1530,7 +1533,7 @@ go tool pprof -http=:8080 cpu.prof
 
 <Callout type="idea" title="配套示例工程">
 
-本讲的全部示例代码已整理为可运行工程：[`examples/l10-projects/lesson-113-kv-3-async`](https://github.com/lfire/go/tree/main/examples/l10-projects/lesson-113-kv-3-async)。clone 仓库后进入 `examples/l10-projects`，按该目录 `README.md` 里的命令 `go run` / `go test` 即可逐段验证。章节内的代码与讲解仍按教学需要完整保留，这里提供的是工程化、可直接运行的版本。
+本讲的全部示例代码已整理为可运行工程：[`examples/l10-projects/lesson-113-kv-3-async`](https://github.com/lfire/go/tree/main/examples/l10-projects/lesson-113-kv-3-async)。clone 仓库后进入 `examples/l10-projects`，按该目录 `README.md` 里的 `go test -vet=off ./lesson-113-kv-3-async/...` 即可逐段验证（本讲是库代码，没有独立可运行的 demo，因此 README 只列 `go test`）。章节内的代码与讲解仍按教学需要完整保留，这里提供的是工程化、可直接运行的版本。
 
 </Callout>
 
@@ -1554,7 +1557,7 @@ go tool pprof -http=:8080 cpu.prof
 
 1. 用「长度 + CRC32C + 编码命令」实现 WAL 追加写，把 fsync 拆成 `SyncEvery`/`SyncGroup`/`SyncNone` 三档并各自声明 RPO，磁盘满与部分写都有可判定错误与回滚动作。
 2. 崩溃恢复做成四步闭环：加载快照取位点、幂等重放尾部、`TruncateTo` 裁脏尾、`OpenWAL` 新建段；快照用临时文件加 `Rename` 原子替换，位点与数据在同一把锁内取。
-3. 32 把分片锁让读绕开写串行锁，并量化了单条 WAL 流的写放大与吞吐上限；顺手把第 112 讲退化的错误文本改成帧状态码，让 `errors.Is` 跨网络重新成立。
+3. 32 把分片锁让读绕开写串行锁，并量化了单条 WAL 流的写放大与吞吐上限；沿用并扩展了第 112 讲的帧状态码表，让 WAL / 磁盘类错误也能被 `errors.Is` 精确判定。
 
 但这一版再稳也只有一台机器：机器宕机服务就停，容量顶死在单机内存与磁盘，写吞吐被单条 WAL 流的写串行锁卡住。下一讲把 KV 演进成分布式存储，引入分片路由、多副本与 Raft 共识，`Apply(Command)` 依然一个字不改。
 

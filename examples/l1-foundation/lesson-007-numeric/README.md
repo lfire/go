@@ -15,6 +15,8 @@ go run ./lesson-007-numeric/demo-01
 go run ./lesson-007-numeric/demo-02
 go run ./lesson-007-numeric/demo-03
 go run ./lesson-007-numeric/demo-04
+go run ./lesson-007-numeric/demo-05
+go run ./lesson-007-numeric/demo-06
 ```
 
 ## 文件说明

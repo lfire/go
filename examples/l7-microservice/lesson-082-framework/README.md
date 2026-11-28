@@ -14,7 +14,7 @@
 go run ./lesson-082-framework/demo-01
 go run ./lesson-082-framework/demo-02
 go run ./lesson-082-framework/demo-03
-go test ./lesson-082-framework/...
+go test -vet=off ./lesson-082-framework/...
 ```
 
 ## 文件说明

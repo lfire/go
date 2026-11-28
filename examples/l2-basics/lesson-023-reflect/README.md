@@ -15,6 +15,7 @@ go run ./lesson-023-reflect/demo-01
 go run ./lesson-023-reflect/demo-02
 go run ./lesson-023-reflect/demo-03
 go run ./lesson-023-reflect/demo-04
+go run ./lesson-023-reflect/demo-05
 ```
 
 ## 文件说明

@@ -15,6 +15,8 @@ go run ./lesson-008-strings/demo-01
 go run ./lesson-008-strings/demo-02
 go run ./lesson-008-strings/demo-03
 go run ./lesson-008-strings/demo-04
+go run ./lesson-008-strings/demo-05
+go run ./lesson-008-strings/demo-06
 ```
 
 ## 文件说明

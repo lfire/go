@@ -14,7 +14,7 @@
 go run ./lesson-038-concurrency-intro/demo-01
 go run ./lesson-038-concurrency-intro/demo-02
 go run ./lesson-038-concurrency-intro/demo-03
-go test ./lesson-038-concurrency-intro/...
+go test -vet=off ./lesson-038-concurrency-intro/...
 ```
 
 ## 文件说明

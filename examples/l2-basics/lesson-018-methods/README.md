@@ -15,6 +15,8 @@ go run ./lesson-018-methods/demo-01
 go run ./lesson-018-methods/demo-02
 go run ./lesson-018-methods/demo-03
 go run ./lesson-018-methods/demo-04
+go run ./lesson-018-methods/demo-05
+go run ./lesson-018-methods/demo-06
 ```
 
 ## 文件说明

@@ -7,6 +7,8 @@ description: 用命令树、JSON 持久化、原子写与退出码契约交付�
 
 # 第 103 讲 · 实战 01 · 待办清单 CLI
 
+> 进入本阶段前：先读[阶段导览](/projects/)的「从 demo 到生产」——进入实战阶段前先看这节：它说明十六个项目为何用内存/fake，以及学完后怎么换成真组件。
+
 > 一个每天被自己、被 cron、被 CI 脚本反复调用的命令行工具，和一份「能跑一遍」的课后作业，差别不在功能多少，而在失败路径想得多全：命令怎么组织、数据落在哪里、两个进程同时写会不会互相覆盖、写到一半被 kill 会不会留下解析不了的半截文件、脚本靠什么判断该重试还是该报警。本讲先把这些约束量化，再用标准库把每一条都落到实处，最后给出引入 cobra 与发布工具的工程化形态。
 
 <CheckList id="l103-goals" title="本讲目标" :items='["把零散命令组织成可分层、可加子命令的命令树","用临时文件加 fsync 加 rename 实现崩溃安全的原子写","用文件锁把多进程的读改写串行化","用分级退出码与 stderr 约定让脚本能判定成败","用 flag/env/config 三级优先级与 go install 交付工具"]' />
@@ -938,10 +940,12 @@ mock 边界切在 `Store` 接口，理由回到第 3 节：它是唯一挡住 IO
 发布走两条路。开发期最省事的是 `go install`，它会把指定版本编译并装进 GOPATH 的 bin；正式发版用 goreleaser 一次产出多平台压缩包与校验和，配合 tag 触发。
 
 ```bash
-# 开发期：直接从模块安装到 PATH
-go install github.com/yourname/todo@latest
+# 开发期：在本工程目录里安装到 PATH
+go install .
 todo --version
 ```
+
+`@latest` 只适用于已经发布到代码托管平台、能被代理拉到的模块；本地还没发布时照敲 `go install github.com/yourname/todo@latest` 会失败，用 `go install .` 即可。
 
 ```yaml
 # .goreleaser.yaml：打 tag 后一次产出多平台产物与校验和
@@ -1026,7 +1030,7 @@ todo add "probe" --verbose 2>&1 | jq '.dur_ms'
 
 <Exercise title="实现 TTL 归档子命令" task="新增 archive 命令：读取配置里的 ttl_hours，锁内 load 全部任务，筛选已完成且超期的项写回主文件，输出归档条数；失败时不得破坏原文件。" :hints='["提示1：在 domain 的 Store 接口加 Archive(ttl time.Duration) (int, error)，命令层只调用接口","提示2：复用 WithLock 把读改写包成一次事务，归档结果用 atomicWrite 落盘","提示3：边界用 now.Sub(t.CreatedAt) 大于 ttl，正好等于时保留到下一轮"]' solution="第1步 在 Task 结构确认 CreatedAt 字段存在且带 json 标签 created_at\n第2步 在 Store 接口新增 Archive(ttl time.Duration) (int, error) 方法\n第3步 实现里遍历任务，对 t.Done 为真且 now.Sub(t.CreatedAt) 大于 ttl 的项计数并剔除\n第4步 用 WithLock 包住 load 与 atomicWrite，保证归档事务不被其它进程插入\n第5步 新增 cobra 子命令读取 ttl_hours，转成 time.Duration 调用 Archive，输出归档条数\n第6步 补表驱动测试覆盖超期、未超期、正好等于 TTL 三种输入\n完整代码见下方参考实现块" explain="关键不在筛选逻辑，而在把归档做成和 add 一样的锁内事务，并复用原子写；这样失败时旧文件完好，也顺带复用了备份与恢复链路。" />
 
-参考实现的核心函数如下，可直接并入 `store/json.go`：
+参考实现的核心函数如下。它是一个自带 `main()` 的独立演示程序，请**单独保存成 `archive_demo.go` 后 `go run`**；若要并入 `store/json.go`，需要把 `package main` 改成 `package store`、去掉 `main()` 与重复的 `Task` 定义：
 
 ```go
 package main

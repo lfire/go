@@ -172,6 +172,8 @@ func main() {
 ```bash
 go install golang.org/x/tools/cmd/stringer@latest
 go generate ./...
+
+若第二步报 `exec: "stringer": executable file not found in $PATH`，说明 `$(go env GOPATH)/bin` 不在 PATH 里：把它加进 PATH 再执行一次即可。
 ```
 
 ## 4. 工程实践
@@ -225,6 +227,8 @@ func main() {
 
 ### 再推一层：可设置性与标签的规范级来源
 
+> 进阶选读 · 首次学习可跳过：本段提前用到阶段三到阶段九的内容，第一次读可以先做「动手练一练」，学完对应机制再回来看。
+
 反射三定律的底层是接口的「两个字」：`reflect.TypeOf(i)` 与 `reflect.ValueOf(i)` 都接收 `any`，运行时把接口里的类型字包成 `reflect.Type`、数据字包成 `reflect.Value`。`go doc reflect.Value.CanSet` 写得很直白：「A Value can be changed only if it is addressable and was not obtained by the use of unexported struct fields. If CanSet returns false, calling Value.Set or any type-specific setter will panic」——这就是可设置性三个条件的来源：`ValueOf(x)` 拿到的是接口里的数据副本，不可寻址；`ValueOf(&x).Elem()`（`go doc reflect.Value.Elem`：返回指针指向的值）才拿到可寻址的原值；小写字段即使可寻址也被 `PkgPath` 标记挡住。标签则是 `reflect.StructField.Tag`，`go doc reflect.StructTag` 说明它是「key:"value" pairs」的字符串，编译期只存不校验，所以键名拼错不会有编译错误。`go generate` 走的是另一条路：`//go:generate` 指令由 `cmd/go` 扫描执行，产物是普通 `.go` 源码，类型检查与反射无关——这正是「编译期就能确定类型就别用反射」的依据。
 
 ### 两条真实误解：错误写法与正确写法
@@ -242,6 +246,9 @@ func main() {
 `StructField.PkgPath` 非空即未导出，运行时给它打上只读标记；框架里 `if !f.CanSet() { continue }` 是必须，不是多余的防御。
 
 ### 可验证实验：命令、输出与逐字段解释
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 ```bash
 go doc reflect.Value.CanSet
@@ -308,6 +315,9 @@ func main() {
 
 ### 版本差异与适用边界
 
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
+
 | 版本 | 变化 | 适用边界 |
 | --- | --- | --- |
 | Go 1.18 | `any` 成为 `interface{}` 别名 | 反射入口 `TypeOf(i any)` 的写法统一 |
@@ -318,6 +328,9 @@ func main() {
 适用边界还有两条：反射绕开编译期类型检查，字段改名、类型改了都不会在构建时报错，只会在运行时炸开；反射错误要在边界处转成普通 `error` 返回，别把 panic 漏给调用方。
 
 ### 与 L3 底层、L10 实战的呼应
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 [第 030 讲](/core/interface-internals) 会展开 `eface` / `iface` 与反射入口的关系，[第 037 讲](/core/unsafe-cgo) 讲 `unsafe` 与反射各自的边界。工程上，[第 053 讲](/engineering/mock-test) 用 gomock 生成替身而非运行时猜类型，[第 060 讲](/engineering/cicd) 把 `go generate` 接进 CI 检查生成物有无 diff。实战里，[第 104 讲](/projects/cli-codegen) 用 AST 加模板把重复代码提前生成出来，[第 117 讲](/projects/cloud-operator) 的 CRD scheme 注册则靠反射把类型信息登记进运行时。
 

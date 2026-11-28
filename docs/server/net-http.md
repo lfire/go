@@ -7,6 +7,8 @@ description: 吃透 Handler 接口、ServeMux 路由、Request 与 ResponseWrite
 
 # 第 061 讲 · net/http 深入：Handler、ServeMux 与中间件链
 
+> 进入本阶段前：先读[阶段导览](/server/)的「本阶段跟做约定」与「阶段综合：把六讲装成一个能跑的服务」——前者说明外部组件没起时怎么办，后者是本阶段最后的装配任务，别等学完才发现要把 demo 拼成工程。
+
 > Go 后端几乎都跑在 `net/http` 之上，Gin、Echo、Chi 本质上只是把这一层包得更顺手。这一讲我们不用任何第三方库，直接用标准库搭出带路由、中间件、超时与优雅退出的服务。把地基看透之后，后面学框架会变成一件轻松的事：你只需要问「它替我做了什么」。
 
 ## 这一讲你会得到什么
@@ -80,7 +82,9 @@ func main() {
 	// Go 1.22 起模式串支持 "METHOD /path/{wildcard}"，方法不匹配自动返回 405。
 	mux.Handle("GET /hello/{name}", greeting{prefix: "你好"})
 	mux.HandleFunc("GET /health", health)
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	// 兜底也要写上方法：不带方法的 "/" 会匹配任意方法，把 POST /hello/gopher
+	// 一起吃掉、只回 404，就看不到 405 与 Allow 头了。
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	})
 
@@ -93,6 +97,8 @@ func main() {
 ```
 
 <OutputBox title="运行结果" output="GET /hello/gopher 返回：你好, gopher! method=GET\nGET /health 返回：ok\nPOST /hello/gopher 返回：405 Method Not Allowed" note="方法不匹配由 ServeMux 直接处理，业务 Handler 根本不会被调用" />
+
+<Callout type="warn" title="自己建工程时：带方法的模式串要求 go.mod 声明 1.22" text="`mux.Handle` 注册 GET 加路径这类带方法的模式串、以及 `r.PathValue(...)` 都是 Go 1.22 起才有的 ServeMux 能力，而且**受 go.mod 的 go 指令控制**。若 go.mod 还写着 `go 1.21`，Go 会把带方法前缀的字符串当成普通字面路径，结果所有请求都返回 404 且没有 Allow 头——这是自己照着本讲建工程时最容易撞到的坑。先把 go.mod 的 go 指令改成 `go 1.22`（或更高）再跑；用 examples 里的示例工程则已经配好，不必改。" />
 
 <LineByLine code="func main() {\nmux := http.NewServeMux()\nmux.HandleFunc(pattern, hello)\nlog.Fatal(http.ListenAndServe(addr, mux))\n}" :notes='["程序入口，所有装配都在这里完成","创建一个独立的路由表，避免污染全局 DefaultServeMux","把 URL 模式与处理函数绑定，pattern 是示意用的模式串","启动服务并把同一个 mux 作为根 Handler 传入"]' title="最小服务骨架逐行看" />
 
@@ -221,7 +227,7 @@ func main() {
 
 ### 可验证实验：把复用、超时与取消跑出来看
 
-**实验一：curl 观察 keep-alive 复用。** 启动第 4 节那个带超时的服务，把同一个 URL 写两次，curl 会在一条命令里串行发两个请求：
+**实验一：curl 观察 keep-alive 复用。** 把第 4 节那个带超时的服务保存成 `main.go`，在一个终端用 `go run main.go` 启动（它会一直占住终端，属正常现象），**另开一个终端**执行下面的 curl；它把同一个 URL 写两次，会在一条命令里串行发两个请求，用完在服务端终端按 Ctrl+C 停止：
 
 ```bash
 curl -sv --http1.1 http://127.0.0.1:8080/slow http://127.0.0.1:8080/slow -o /dev/null 2>&1 | grep -E "Connected to|Re-using|HTTP/1.1 200"
@@ -380,7 +386,7 @@ func main() {
 
 ## 动手练一练
 
-<Exercise title="写一个能记录状态码的耗时日志中间件" task="实现 logging 中间件，打印请求方法、路径、耗时与最终状态码。提示：http.ResponseWriter 是接口，默认实现不暴露状态码，需要自定义一个包装类型覆写 WriteHeader 把状态码记下来。" :hints='["定义 statusRecorder 嵌入 http.ResponseWriter，增加 code 字段","覆写 WriteHeader 记录第一次写入的状态码；若一次都没写，默认是 200","把 recorder 传给 next.ServeHTTP，后置逻辑里读 recorder.code 打日志"]' solution="type statusRecorder struct {\nhttp.ResponseWriter\ncode int\n}\nfunc (s *statusRecorder) WriteHeader(code int) {\ns.code = code\ns.ResponseWriter.WriteHeader(code)\n}\nfunc logging(next http.Handler) http.Handler {\nreturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\nrec := new(statusRecorder)\nrec.ResponseWriter = w\nrec.code = http.StatusOK\nstart := time.Now()\nnext.ServeHTTP(rec, r)\nlog.Printf(method, r.URL.Path, rec.code, time.Since(start))\n})\n}" explain="包装 ResponseWriter 是 Go 中间件取状态码的惯用手法，Gin、Chi 的日志中间件内部也是同样的思路。" />
+<Exercise title="写一个能记录状态码的耗时日志中间件" task="实现 logging 中间件，打印请求方法、路径、耗时与最终状态码。提示：http.ResponseWriter 是接口，默认实现不暴露状态码，需要自定义一个包装类型覆写 WriteHeader 把状态码记下来。" :hints='["定义 statusRecorder 嵌入 http.ResponseWriter，增加 code 字段","覆写 WriteHeader 记录第一次写入的状态码；若一次都没写，默认是 200","把 recorder 传给 next.ServeHTTP，后置逻辑里读 recorder.code 打日志"]' solution="type statusRecorder struct {\nhttp.ResponseWriter\ncode int\n}\nfunc (s *statusRecorder) WriteHeader(code int) {\ns.code = code\ns.ResponseWriter.WriteHeader(code)\n}\nfunc logging(next http.Handler) http.Handler {\nreturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\nrec := new(statusRecorder)\nrec.ResponseWriter = w\nrec.code = http.StatusOK\nstart := time.Now()\nnext.ServeHTTP(rec, r)\nlog.Printf(&quot;%s %s status=%d cost=%v&quot;, r.Method, r.URL.Path, rec.code, time.Since(start))\n})\n}" explain="包装 ResponseWriter 是 Go 中间件取状态码的惯用手法，Gin、Chi 的日志中间件内部也是同样的思路。" />
 
 ## 随堂检测
 

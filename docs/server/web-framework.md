@@ -25,6 +25,8 @@ description: 拆解路由树与分组、绑定与校验、中间件生态，对�
 
 ## 2. 语法与规则
 
+<Callout type="tip" title="写客户端测试时别被重定向骗了" text="Go 的 http.Get 与 http.Client 默认会自动跟随 301/302/307，所以想断言「服务端返回了 302」时，拿到的往往是跳转后目标页的 200。给测试用的 Client 设 CheckRedirect 并返回 http.ErrUseLastResponse 才能看到原始状态码。curl 恰好相反：默认不跟随，要加 -L 才跟随。两种工具对照输出时记得这个差别。" />
+
 先看 Chi：它最贴近标准库，适合作为「从 net/http 过渡」的第一站。下面是一段完整、可运行的服务，包含分组路由、路径参数与中间件。
 
 ```go
@@ -95,7 +97,7 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 ```
 
-<OutputBox title="运行结果" output="GET /v1/users 返回 200，响应体是包含一条用户记录的 JSON 数组\nGET /v1/users/42 返回 200，id 为 42\nGET /v1/users/abc 返回 400，提示 invalid id" note="路由参数是字符串，转成业务类型时的错误必须自己处理，框架不会替你兜底" />
+<OutputBox title="运行结果" output="GET /v1/users 返回 200，响应体是包含一条用户记录的 JSON 数组\nGET /v1/users/42 返回 200，id 为 42\nGET /v1/users/abc 返回 400，提示 invalid id" note="路由参数是字符串，转成业务类型时的错误必须自己处理，框架不会替你兜底。注意 r.Route 里用 r.Get 注册的根路径对应的是带尾斜杠的地址；若你的框架没开尾斜杠自动重定向，请求 /v1/users（无斜杠）可能拿到 404，按本讲注册的路径写成 /v1/users/ 即可。" />
 
 <LineByLine code="r := chi.NewRouter()\nr.Use(middleware.Logger)\nr.Route(prefix, register)\nr.Get(pattern, handler)\nhttp.ListenAndServe(addr, r)" :notes='["创建路由器，内部维护一棵前缀树","注册全局中间件，作用于其后所有路由","把一批路由挂到统一前缀下，register 是注册闭包","在分组内注册一条 GET 路由及其处理函数","把路由器当作标准 http.Handler 交给 Server"]' title="Chi 装配过程逐行看" />
 
@@ -300,7 +302,7 @@ radix tree 的复杂度可以推导：它按公共前缀压缩节点，`/v1/user
 
 ### 可验证实验：把 405、绑定和路由开销跑出来看
 
-**实验一：curl 观察方法与路径契约。** 启动第 2 节的 Chi 服务（或任一 Go 1.22 `ServeMux` 服务），分别发合法与非法方法的请求：
+**实验一：curl 观察方法与路径契约。** 在一个终端启动第 2 节的 Chi 服务（或任一 Go 1.22 `ServeMux` 服务），**另开一个终端**分别发合法与非法方法的请求（服务会占住终端，用完按 Ctrl+C 停止）：
 
 ```bash
 curl -i http://127.0.0.1:8080/v1/users/42
@@ -410,7 +412,7 @@ go test -run '^$' -bench . -benchmem ./...
 
 ## 动手练一练
 
-<Exercise title="给 Chi 分组加一个只作用于写操作的鉴权中间件" task="在 /v1/users 分组下，让 GET 请求无需鉴权，POST 与 DELETE 需要校验请求头中的令牌。请写出中间件函数与分组注册代码。" :hints='["中间件签名是 func(http.Handler) http.Handler，从 r.Header.Get 取令牌","校验失败用 http.Error 写 401 并 return，注意不要漏掉 return","可以把写操作单独放进一个子分组，在该子分组上调用 Use"]' solution="func auth(next http.Handler) http.Handler {\nreturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\nif r.Header.Get(headerToken) == empty {\nhttp.Error(w, msg, http.StatusUnauthorized)\nreturn\n}\nnext.ServeHTTP(w, r)\n})\n}\nr.Route(resourcePath, func(r chi.Router) {\nr.Get(slash, listUsers)\nr.Group(func(r chi.Router) {\nr.Use(auth)\nr.Post(slash, createUser)\n})\n})" explain="Chi 的子分组 Use 只对组内路由生效，这正是按资源边界收拢横切能力的标准做法。" />
+<Exercise title="给 Chi 分组加一个只作用于写操作的鉴权中间件" task="在 /v1/users 分组下，让 GET 请求无需鉴权，POST 与 DELETE 需要校验请求头中的令牌。请写出中间件函数与分组注册代码。" :hints='["中间件签名是 func(http.Handler) http.Handler，从 r.Header.Get 取令牌","校验失败用 http.Error 写 401 并 return，注意不要漏掉 return","可以把写操作单独放进一个子分组，在该子分组上调用 Use"]' solution="func auth(next http.Handler) http.Handler {\nreturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\nif r.Header.Get(&quot;X-Token&quot;) == &quot;&quot; {\nhttp.Error(w, &quot;missing token&quot;, http.StatusUnauthorized)\nreturn\n}\nnext.ServeHTTP(w, r)\n})\n}\nr.Route(resourcePath, func(r chi.Router) {\nr.Get(slash, listUsers)\nr.Group(func(r chi.Router) {\nr.Use(auth)\nr.Post(slash, createUser)\n})\n})" explain="Chi 的子分组 Use 只对组内路由生效，这正是按资源边界收拢横切能力的标准做法。" />
 
 ## 随堂检测
 

@@ -365,7 +365,7 @@ curl -i -N -H "Connection: Upgrade" -H "Upgrade: websocket" \
 curl -i -N http://127.0.0.1:8080/events
 ```
 
-<OutputBox title="握手响应与 SSE 原始帧" output="HTTP/1.1 101 Switching Protocols\nUpgrade: websocket\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\n\nid: 0\nevent: tick\ndata: 2026-11-11T10:00:00Z\n\n: ping" note="101 之后不再有 HTTP 头；SSE 以空行分隔事件，冒号行是心跳注释" />
+<OutputBox title="握手响应与 SSE 原始帧" output="HTTP/1.1 101 Switching Protocols\nUpgrade: websocket\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\n\nid: 0\nevent: tick\ndata: 2026-11-11T10:00:00Z\n\n: ping" note="这是两段独立示例的拼接示意：/ws 的 WebSocket 服务与 /events 的 SSE 服务是两个 package main、各自占用 8080，不能对同一进程同时发这两条 curl。另外 /ws 配了 CheckOrigin 白名单，curl 必须带 -H 'Origin: http://localhost:5173' 才能握手成功，否则先得到 403。" />
 
 逐字段解释：`101 Switching Protocols` 表示协议切换成功，此后这条连接改传帧；`Upgrade: websocket` 确认协商结果；`Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=` 正是 `base64(SHA1(key + GUID))` 的结果——它是可计算的，不是随机数，下面的实验二会把它断言出来；`id: 0` 供重连时通过 `Last-Event-ID` 续传；`event: tick` 是自定义事件名；`data:` 后跟载荷；中间的**空行**是事件结束标志；`: ping` 是注释心跳，用来防止代理按空闲超时掐连接。把 SSE Handler 里的 `flusher.Flush()` 注掉再请求，curl 会一直等不到 `data:` 行，直接验证「不 Flush 数据卡在缓冲区」。
 
@@ -462,7 +462,7 @@ go test -race -run 'TestSecWebSocketAccept|TestSSEFrameAndFlush' -v ./...
 
 ## 动手练一练
 
-<Exercise title="给 SSE 加断点续传" task="改造 sseHandler：读取请求头 Last-Event-ID，从该编号之后开始推送事件；同时给每个事件带上递增的 id 字段。请写出关键骨架。" :hints='["浏览器重连时会自动带上 Last-Event-ID 请求头","用 strconv.Atoi 解析，解析失败就从 0 开始","事件帧格式是 id 行、event 行、data 行，最后必须有一个空行"]' solution="lastID := r.Header.Get(lastEventIDHeader)\nstart, err := strconv.Atoi(lastID)\nif err != nil {\nstart = 0\n}\nfor i := start; ; i++ {\nselect {\ncase ctxDone:\nreturn\ncase tick:\nfmt.Fprintf(w, eventFormat, i)\nflusher.Flush()\n}\n}" explain="其中 ctxDone 与 tick 分别代表请求取消通道与定时器通道。续传的语义是「从上次编号之后继续」，注意 start 的边界处理；生产里还应限制一次补发的最大条数，避免长时间断线后重放压垮连接。" />
+<Exercise title="给 SSE 加断点续传" task="改造 sseHandler：读取请求头 Last-Event-ID，从该编号之后开始推送事件；同时给每个事件带上递增的 id 字段。请写出关键骨架。" :hints='["浏览器重连时会自动带上 Last-Event-ID 请求头","用 strconv.Atoi 解析，解析失败就从 0 开始","事件帧格式是 id 行、event 行、data 行，最后必须有一个空行"]' solution="lastID := r.Header.Get(lastEventIDHeader)\nstart, err := strconv.Atoi(lastID)\nif err != nil {\nstart = 0\n}\nfor i := start; ; i++ {\nselect {\ncase <-ctxDone:\nreturn\ncase <-tick:\nfmt.Fprintf(w, eventFormat, i)\nflusher.Flush()\n}\n}" explain="其中 ctxDone 与 tick 分别代表请求取消通道与定时器通道。续传的语义是「从上次编号之后继续」，注意 start 的边界处理；生产里还应限制一次补发的最大条数，避免长时间断线后重放压垮连接。" />
 
 ## 随堂检测
 

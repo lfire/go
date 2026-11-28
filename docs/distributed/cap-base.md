@@ -7,6 +7,8 @@ description: 建立分布式系统的判断框架，理解网络分区下一致�
 
 # 第 083 讲 · CAP / BASE 与一致性模型
 
+> 进入本阶段前：先读[阶段导览](/distributed/)的「分布式取舍怎么定」——进入分布式阶段前先看这张决策表，把「需求→选择→代价→何时别用」的框架带上。
+
 > 单机程序里，一次写入要么成功要么失败；一旦数据复制到多台机器，网络分区、机器宕机、时钟漂移就成了常态。CAP 与 BASE 不是需要背诵的缩写，而是一套判断框架：当故障发生在「写入到一半」时，系统究竟该返回错误、返回旧数据，还是硬撑着继续服务？本讲建立这套框架，让你在后面每一讲的一致性方案里，都能先问一句「中途失败会怎样」。
 
 ## 这一讲你会得到什么
@@ -284,6 +286,8 @@ func main() {
 }
 ```
 
+> 说明：本讲后面「配套测试」小节给出了完整可运行的测试代码，examples 里也已拆成 `case-NN/`。在 `examples/<阶段目录>` 下执行下面的命令即可看到 PASS；若在自己新建的空目录跑，才会显示 `[no test files]`。
+
 ```bash
 # 运行穷举程序；再用竞态检测器跑并发写入模拟
 go run quorum_verify.go
@@ -352,6 +356,38 @@ ok      example.com/quorum    0.312s
 
 ## 一页纸速记
 <KnowledgeCard :points='["P 是前提不是选项，分区窗口里只在 C 与 A 之间二选一","R+W 大于 N 且 W 大于 N/2 时读写满足强一致","一致性是一条谱系，选级别先看中途失败与恢复时的表现","BASE 承认软状态，靠读修复、反熵与版本向量收敛"]' :pitfalls='["把最终一致当成大概率一致，漏掉收敛前的旧值","分区时靠盲目重试去追一致性，只会放大冲突","两侧都接受写入却不做冲突合并，恢复后静默丢数据"]' summary="CAP 是故障发生时的取舍框架，BASE 是收敛路线的工程表达。" />
+
+### 配套测试：把本讲结论跑成 `go test`
+
+下面这段是可直接运行的测试文件（examples 里已拆成 `case-NN/`）。正文实验里的 `go test -race -run TestQuorumIntersection -v ./...` 跑的就是它；在 `examples/<阶段目录>` 下执行即可看到 PASS，不必自己另写一套。
+
+```go
+package main
+
+import "testing"
+
+// intersects 判断大小为 w 的写集合与大小为 r 的读集合是否必然相交（抽屉原理）。
+func intersects(n, w, r int) bool { return w+r > n }
+
+func TestQuorumIntersection(t *testing.T) {
+	cases := []struct {
+		name   string
+		n, w, r int
+		want   bool
+	}{
+		{"强一致", 3, 2, 2, true},
+		{"弱一致", 3, 1, 1, false},
+		{"五节点多数派", 5, 3, 3, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := intersects(c.n, c.w, c.r); got != c.want {
+				t.Fatalf("N=%d W=%d R=%d: got %v, want %v", c.n, c.w, c.r, got, c.want)
+			}
+		})
+	}
+}
+```
 
 ## 小结与下一讲
 

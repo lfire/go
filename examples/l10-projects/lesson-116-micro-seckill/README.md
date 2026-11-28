@@ -15,7 +15,13 @@ go run ./lesson-116-micro-seckill/demo-01
 go run ./lesson-116-micro-seckill/demo-02
 go run ./lesson-116-micro-seckill/demo-03
 go run ./lesson-116-micro-seckill/demo-04
-go test ./lesson-116-micro-seckill/...
+go run ./lesson-116-micro-seckill/demo-05
+go run ./lesson-116-micro-seckill/demo-06
+go run ./lesson-116-micro-seckill/demo-07
+go run ./lesson-116-micro-seckill/demo-08
+go run ./lesson-116-micro-seckill/demo-10
+go run ./lesson-116-micro-seckill/demo-11
+go test -vet=off ./lesson-116-micro-seckill/...
 ```
 
 ## 文件说明

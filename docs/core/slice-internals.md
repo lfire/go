@@ -84,6 +84,8 @@ func main() {
 
 ## 3. 深入一步
 
+> 读本讲源码段（30 秒）：`$(go env GOROOT)` 就是 Go 自己的源码目录；你的版本或 CPU 架构与正文基线不同时，行号、汇编指令和内联预算数字都会变，**以函数名、结构体名、字段名对照**才算数。按「找结构体定义 → 找改它的函数 → 看谁调用 → 用 `-gcflags=-m` / `GODEBUG` 验证一个可观察结论」四步读，不必逐行啃完文件；完整方法见[阶段三导览](/core/)。
+
 扩容到底涨多少？别背口诀，跑一遍最可靠：
 
 ```go
@@ -134,6 +136,9 @@ GOARCH=386 go run main.go
 
 ### 深入一步：growslice 源码、实验与生产观测
 
+> 进阶选读 · 首次学习可跳过：本段追到 runtime 源码与编译器开关，零基础先掌握 §1 直觉、§2 使用层结论与动手练习即可，学完阶段三再回来看。
+
+
 以下路径以 Go 1.21~1.23 的 `$GOROOT/src/runtime` 为准，跨版本函数名会变，动手前先 `go version`。切片头在反射包的公开镜像是 `reflect.SliceHeader`，字段为 `Data uintptr`、`Len int`、`Cap int`；运行时内部等价布局里 `Data` 其实是 `unsafe.Pointer`。关键区别在于：`uintptr` 只是整数，不参与 GC 存活判定，把它取出来长期保存，底层数组可能在你仍使用它时就被回收。所以别手工拼头，构造切片用 Go 1.17 起的 `unsafe.Slice` 与 Go 1.20 起的 `unsafe.SliceData`。
 
 扩容在 `runtime/slice.go` 的 `growslice`：Go 1.18 把阈值从 1024 降为 256 并改平滑增长，Go 1.21 又把容量计算抽成 `nextslicecap`。它先按元素大小把目标容量换算成字节，再经 `runtime/msize.go` 的 `roundupsize` 对齐到 size class，最后交 `mallocgc` 分配并搬移旧元素；元素含指针时还要走写屏障辅助路径，这正是 `growslice` 里 `et.Pointers() != 0` 分支存在的原因。
@@ -151,6 +156,9 @@ GOARCH=386 go run main.go
 <SequenceDiagram title="append 触发扩容时的调用链" caption="从容量判断到新数组返回，每一步都对应一个可查证的运行时函数" :actors='["用户代码","append","growslice","roundupsize","mallocgc"]' :steps='[{"from":"用户代码","to":"append","label":"append(s, x)","kind":"call"},{"from":"append","to":"growslice","label":"cap 不足触发扩容","kind":"call"},{"from":"growslice","to":"growslice","label":"按 256 阈值算","kind":"self"},{"from":"growslice","to":"roundupsize","label":"对齐字节数","kind":"call"},{"from":"roundupsize","to":"mallocgc","label":"申请新 span","kind":"call"},{"from":"mallocgc","to":"growslice","label":"返回新数组","kind":"return"},{"from":"growslice","to":"append","label":"拷贝并返回新头","kind":"return"},{"from":"append","to":"用户代码","label":"交还新三元组","kind":"return"}]' />
 
 ### 设计动机与替代方案的代价
+
+> 进阶选读 · 首次学习可跳过：本段是 runtime 源码推导，先掌握 §1/§2 的使用层结论与动手练习即可。
+
 
 为什么是「描述符加共享底层数组」，而不是让切片值直接装下整个数组？若值自带数组，`s2 := s1` 与函数传参都要 O(n) 拷贝，`append` 也无法在不通知所有持有方的前提下换一块更大的内存；共享把传参压到常数级的三个字，代价就是别名写，于是 `cap` 与 `full slice expression` 被设计成「是否共享」的显式开关。为什么不做写时复制（COW）或自动缩容？那需要每次写都检查引用计数或加锁，恰好破坏 Go 最看重的无锁热路径；Go 选择把成本交给程序员用 `copy`、三索引表达式显式承担，编译器只保证 `growslice` 一次搬到位。为什么不省掉 `Cap`？没有它就无从判断 `append` 能否原地写入，也无法用第三个索引把容量锁死。这三种取舍合起来，才推出「头只有三个字、共享恒定存在、扩容才分家」的全部行为。
 
@@ -191,6 +199,9 @@ func main() {
 
 ### growslice 的 required 分支与容量的二次取整
 
+> 进阶选读 · 首次学习可跳过：本段是 runtime 源码推导，先掌握 §1/§2 的使用层结论与动手练习即可。
+
+
 上一节把 512 之后跳到 848 归因于「平滑公式加 roundupsize」，但那条推导只覆盖**一次追加一个元素**。一旦 `append` 一次塞进很多元素，`runtime/slice.go` 的 `growslice` 会走另一条分支：`nextslicecap(oldcap, required)` 先以 `oldcap*2` 起步，Go 1.18 起当 `oldcap >= 256` 时改成 `newcap += (newcap + 3*256)/4` 平滑迭代；关键的一步是 **`newcap` 若仍小于本次所需容量 `required`，就直接取 `required`**，而不是继续按倍数涨。随后 `roundupsize(uintptr(newcap) * et.Size)` 把字节数对齐到 size class，再除以 `et.Size` 得到最终 `cap`，接着 `mallocgc` 分配、`memmove` 搬旧元素。可观察输出就是一次 `append(s, extra...)` 之后的 `cap`。
 
 把不同初始容量、一次追加 1000 个 `int` 的结果摆在一起，分支条件一目了然：
@@ -226,6 +237,9 @@ GOARCH=386 go run grow.go
 边界：`nextslicecap` 是 Go 1.21 起抽出的函数，Go 1.18 前后阈值从 1024 改为 256，跨版本先 `go version`；`et.Size` 随元素类型变化，`[]int8`、`[]string` 的字节数与档位都不同；32 位平台 `int` 为 4 字节、`roundupsize` 档位表不同，最终 cap 会变；`append` 到三索引切片或已满 cap 的子切片行为不同；这些是运行时实现细节，结论以本机实测为准，不能写进业务逻辑。
 
 ### 含指针元素扩容：写屏障辅助搬移到底走哪条分支
+
+> 进阶选读 · 首次学习可跳过：本段是 runtime 源码推导，先掌握 §1/§2 的使用层结论与动手练习即可。
+
 
 第 3 节提过「元素含指针时还要走写屏障辅助路径」，但只给了结论，没展开 `growslice` 里那个分支改了哪些字段、为什么叫「辅助」。先把一个版本事实说清：候选里常写的「`typedmemmove` / `memmove` 分流」是更早资料里的笼统说法，**本机 Go 1.23.8 的 `runtime/slice.go` 里 `growslice` 并没有调用 `typedmemmove`**，两条分支最后都调同一个 `memmove`，差别在搬移**之前**多做的那一步。`typedmemmove` 在 1.23 里服务于「单个带类型值的拷贝」——`runtime/iface.go` 的 `convT`、`runtime/map.go` 的 `mapassign`、`runtime/chan.go` 的收发各有一处；整个数组块的批量搬移则由 `bulkBarrierPreWriteSrcOnly` 承担。别把这两个符号混为一谈。
 

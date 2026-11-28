@@ -15,6 +15,9 @@ go run ./lesson-017-structs/demo-01
 go run ./lesson-017-structs/demo-02
 go run ./lesson-017-structs/demo-03
 go run ./lesson-017-structs/demo-04
+go run ./lesson-017-structs/demo-05
+go run ./lesson-017-structs/demo-06
+go run ./lesson-017-structs/demo-07
 ```
 
 ## 文件说明

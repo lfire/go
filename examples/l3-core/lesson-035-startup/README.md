@@ -15,6 +15,9 @@ go run ./lesson-035-startup/demo-01
 go run ./lesson-035-startup/demo-02
 go run ./lesson-035-startup/demo-03
 go run ./lesson-035-startup/demo-04
+go run ./lesson-035-startup/demo-05
+go run ./lesson-035-startup/demo-06
+go run ./lesson-035-startup/demo-07
 ```
 
 ## 文件说明

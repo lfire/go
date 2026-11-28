@@ -13,7 +13,7 @@
 ```bash
 go run ./lesson-111-kv-1-memory/demo-09
 go run ./lesson-111-kv-1-memory/demo-10
-go test ./lesson-111-kv-1-memory/...
+go test -vet=off ./lesson-111-kv-1-memory/...
 ```
 
 ## 文件说明

@@ -332,8 +332,13 @@ func main() {
 
 先用三个本地进程模拟一次选主（每个进程一个 id，靠文件锁模拟租约），再用真实 etcdctl 把一个三节点集群的状态逐字段读出来：
 
+> 说明：本讲后面「配套测试」小节给出了完整可运行的测试代码，examples 里也已拆成 `case-NN/`。在 `examples/<阶段目录>` 下执行下面的命令即可看到 PASS；若在自己新建的空目录跑，才会显示 `[no test files]`。
+
 ```bash
-# 终端 1/2/3：以不同 id 启动三个选主进程
+# 下面三进程命令是生产示意：需要先按本讲实现自行建立 cmd/elect/main.go，examples 里没有这个目录。
+# 只想观察选主与故障转移，直接跑 examples 里已拆好的内存模拟即可：
+#   go run ./lesson-088-raft/demo-01
+# 终端 1/2/3：以不同 id 启动三个选主进程（需自备 cmd/elect）
 go run ./cmd/elect/main.go -id n1 -peers 3 &
 go run ./cmd/elect/main.go -id n2 -peers 3 &
 go run ./cmd/elect/main.go -id n3 -peers 3 &
@@ -414,6 +419,59 @@ ok      example.com/raft    0.356s
 
 ## 一页纸速记
 <KnowledgeCard :points='["任期单调递增、一任期一票、多数派必然相交，三者共同防住双主","脑裂时少数派无法提交，恢复后旧主见高任期退位","日志只有多数派复制才提交，主崩在半路最多丢未提交日志","成员变更用联合共识或逐次单节点，线性读走 ReadIndex"]' :pitfalls='["偶数节点部署，容错能力没提升却增加成本","直接读本地状态机当线性一致读，拿到旧值","主节点网络隔离但进程存活，业务侧仍继续写而不加围栏"]' summary="Raft 用多数派把故障代价压在可用性上，换取数据层面的强一致。" />
+
+### 配套测试：把本讲结论跑成 `go test`
+
+下面这段是可直接运行的测试文件（examples 里已拆成 `case-NN/`）。正文实验里的 `go test -race -run TestElectionConcurrent -v ./...` 跑的就是它；在 `examples/<阶段目录>` 下执行即可看到 PASS，不必自己另写一套。
+
+```go
+package main
+
+import (
+	"sync"
+	"testing"
+)
+
+type voter struct {
+	mu   sync.Mutex
+	voted map[int64]bool
+}
+
+func (v *voter) vote(term int64) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.voted[term] {
+		return false
+	}
+	v.voted[term] = true
+	return true
+}
+
+func TestElectionConcurrent(t *testing.T) {
+	v := &voter{voted: make(map[int64]bool)}
+	const n = 100
+	granted := make(chan bool, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			granted <- v.vote(7)
+		}()
+	}
+	wg.Wait()
+	close(granted)
+	count := 0
+	for ok := range granted {
+		if ok {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("同一任期应只投出一票, got %d", count)
+	}
+}
+```
 
 ## 小结与下一讲
 

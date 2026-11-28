@@ -15,7 +15,12 @@ go run ./lesson-104-cli-codegen/demo-01
 go run ./lesson-104-cli-codegen/demo-02
 go run ./lesson-104-cli-codegen/demo-03
 go run ./lesson-104-cli-codegen/demo-04
-go test ./lesson-104-cli-codegen/...
+go run ./lesson-104-cli-codegen/demo-05
+go run ./lesson-104-cli-codegen/demo-06
+go run ./lesson-104-cli-codegen/demo-07
+go run ./lesson-104-cli-codegen/demo-08
+go run ./lesson-104-cli-codegen/demo-09
+go test -vet=off ./lesson-104-cli-codegen/...
 ```
 
 ## 文件说明

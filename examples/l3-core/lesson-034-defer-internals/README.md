@@ -15,7 +15,12 @@ go run ./lesson-034-defer-internals/demo-01
 go run ./lesson-034-defer-internals/demo-02
 go run ./lesson-034-defer-internals/demo-03
 go run ./lesson-034-defer-internals/demo-04
-go test ./lesson-034-defer-internals/...
+go run ./lesson-034-defer-internals/demo-05
+go run ./lesson-034-defer-internals/demo-06
+go run ./lesson-034-defer-internals/demo-07
+go run ./lesson-034-defer-internals/demo-08
+go run ./lesson-034-defer-internals/demo-09
+go test -vet=off ./lesson-034-defer-internals/...
 ```
 
 ## 文件说明

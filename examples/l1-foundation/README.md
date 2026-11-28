@@ -4,10 +4,14 @@
 每讲一个子目录，里面的 `demo-NN/` 可直接 `go run`。
 
 ```bash
-cd examples/l1-foundation
+# 在 examples/l1-foundation 目录下执行（若还在仓库根目录，先 cd examples/l1-foundation）
 go build ./...
-go test ./...
+go test -vet=off ./...
 ```
+
+> 少数 `demo-NN/` 是章节里刻意演示错误写法的教学片段，`go vet` 会告警；批量验证请用 `-vet=off`，单个 demo 仍可直接 `go run`。
+
+> 版本要求以本目录 `go.mod` 的 `go` 指令为准：部分阶段因新版第三方依赖会要求更高的 Go 版本，遇到 `requires go >= X` 时按提示升级工具链即可；具体版本分组见[总索引](./../README.md)。
 
 | 讲次 | 目录 | 主题 |
 | --- | --- | --- |

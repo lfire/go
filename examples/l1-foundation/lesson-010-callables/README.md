@@ -15,6 +15,8 @@ go run ./lesson-010-callables/demo-01
 go run ./lesson-010-callables/demo-02
 go run ./lesson-010-callables/demo-03
 go run ./lesson-010-callables/demo-04
+go run ./lesson-010-callables/demo-05
+go run ./lesson-010-callables/demo-06
 ```
 
 ## 文件说明

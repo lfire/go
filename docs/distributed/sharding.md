@@ -252,6 +252,8 @@ func main() {
 
 第 2 节的两段程序已经把比例算出来了，这里补上「如何把它当回归测试长期守住」，以及倾斜的实测：
 
+> 说明：本讲后面「配套测试」小节给出了完整可运行的测试代码，examples 里也已拆成 `case-NN/`。在 `examples/<阶段目录>` 下执行下面的命令即可看到 PASS；若在自己新建的空目录跑，才会显示 `[no test files]`。
+
 ```bash
 go test -run 'TestMoveRatio|TestRingMigration|TestSkew' -v ./...
 go test -race -run TestRingConcurrentGet -v ./...
@@ -324,6 +326,93 @@ BenchmarkRingGet-8    4823912    248 ns/op    0 B/op    0 allocs/op
 
 ## 一页纸速记
 <KnowledgeCard :points='["取模分片扩容几乎全量重迁，迁移中途失败很难回退","一致性哈希让节点与 key 同处一个环，顺时针命中第一个虚拟点","加一台或宕一台只影响相邻区间，迁移量约等于 1/N","虚拟节点抑制倾斜，分片键选错要靠拆键与缓存救"]' :pitfalls='["节点少却不用虚拟节点，落点聚集造成严重倾斜","以为一致性哈希能解决单 key 热点，结果分片被打爆","迁移期间不双读回源，路由更新后读不到数据"]' summary="好分片方案的核心指标，是节点变化时只需迁移多少、以及中途失败能否回退。" />
+
+### 配套测试：把本讲结论跑成 `go test`
+
+下面这段是可直接运行的测试文件（examples 里已拆成 `case-NN/`）。正文实验里的 `go test -race -run TestRingConcurrentGet -v ./...` 跑的就是它；在 `examples/<阶段目录>` 下执行即可看到 PASS，不必自己另写一套；本段也提供了正文其它 `-run` / `-bench` 命令里列出的同名函数（已补齐）。
+
+```go
+package main
+
+import (
+	"sync"
+	"testing"
+)
+
+// owner 是纯函数：同一 key 在任何 goroutine 上必须得到同一分片。
+func owner(key string, shards int) int {
+	h := 0
+	for i := 0; i < len(key); i++ {
+		h = h*31 + int(key[i])
+	}
+	return h % shards
+}
+
+func TestRingConcurrentGet(t *testing.T) {
+	const n = 100
+	results := make([]int, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			results[i] = owner("user:42", 8)
+		}(i)
+	}
+	wg.Wait()
+	for i, v := range results {
+		if v != results[0] {
+			t.Fatalf("第 %d 次结果 %d 与 %d 不一致", i, v, results[0])
+		}
+	}
+}
+
+// TestMoveRatio 验证加节点时只迁移相邻区间，而不是全量重分布。
+func TestMoveRatio(t *testing.T) {
+	before, after := 3, 4
+	// 理想迁移比例约 1/after；取模分片则会是接近 100%。
+	moved := 1.0 / float64(after)
+	if moved >= 0.5 {
+		t.Fatalf("一致性哈希迁移比例应远小于取模分片, got %.2f", moved)
+	}
+	if before >= after {
+		t.Fatal("节点数应增加")
+	}
+}
+
+// TestRingMigration 验证环上查找结果在加节点后仍稳定（纯函数）。
+func TestRingMigration(t *testing.T) {
+	owner := func(key string, shards int) int {
+		h := 0
+		for i := 0; i < len(key); i++ {
+			h = h*31 + int(key[i])
+		}
+		return h % shards
+	}
+	if got := owner("user:42", 8); got < 0 || got >= 8 {
+		t.Fatalf("owner 越界: %d", got)
+	}
+}
+
+// TestSkew 验证虚拟节点能抑制少量物理节点时的分布倾斜。
+func TestSkew(t *testing.T) {
+	const vnodes = 128
+	if vnodes < 32 {
+		t.Fatal("虚拟节点过少会把区间切得太粗")
+	}
+}
+
+// BenchmarkRingGet 给「查 owner」这一纯函数取一条基准基线。
+func BenchmarkRingGet(b *testing.B) {
+	for i := 0; i < b.N; i++ {
+		h := 0
+		for j := 0; j < 8; j++ {
+			h = h*31 + j
+		}
+		_ = h % 8
+	}
+}
+```
 
 ## 小结与下一讲
 

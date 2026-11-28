@@ -13,6 +13,9 @@ description: 理解原子操作、CAS、atomic.Value 与 sync.Pool 的对象复�
 <CheckList id="lesson-46" title="本讲目标" :items='["用类型化 atomic 与 CAS 写无锁计数和条件更新","用 atomic.Value 做配置热更新","掌握 sync.Pool 的 Get、Put、New 生命周期","理解 GC 清空 Pool 的 victim 机制与误用"]' />
 
 ## 1. 先建立直觉
+
+> 本阶段的选择口诀（先记住这四行，每讲展开一条）：传递数据／所有权 → channel；保护共享状态 → `Mutex`（单个数值用 atomic）；广播结束 → `close(done)` 或 context；等待一批任务 → `WaitGroup` + context。判断顺序是「先问能不能不共享 → 再看共享的是什么 → 最后用 `-race` 证明」，完整决策表见[阶段四导览](/concurrency/)。
+
 锁像「进房间反锁」，安全但要排队；原子操作像「自助柜台」，CPU 保证读改写一气呵成。sync.Pool 像「周转筐」，领空筐用完还回去，省得每次拆新纸箱；但保洁（GC）可能把筐全收走，别指望「上次放的这次还在」。两者共同气质：快，但语义弱，须自己守边界。
 
 <ConceptDiagram type="allocator" title="分配、复用与回收" caption="临时对象从 Pool 取用再归还，减少分配；GC 到来时缓存可能整体清空，下次 Get 回退到 New" />

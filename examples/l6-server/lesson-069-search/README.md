@@ -12,9 +12,14 @@
 
 ```bash
 go run ./lesson-069-search/demo-01
-go run ./lesson-069-search/demo-02
 go run ./lesson-069-search/demo-03
-go test ./lesson-069-search/...
+go test -vet=off ./lesson-069-search/...
+
+# 下面这些示例需要先在本机启动对应的外部服务，没起服务时请跳过：
+#   Redis      → docker run -d -p 6379:6379 redis:7
+#   Kafka      → 起一个单节点 Kafka/Redpanda 在 9092
+#   ES         → docker run -d -p 9200:9200 elasticsearch:8
+#   go run ./lesson-069-search/demo-02
 ```
 
 ## 文件说明
@@ -22,7 +27,7 @@ go test ./lesson-069-search/...
 | 目录 | 内容 |
 | --- | --- |
 | `demo-01/` | 章节第 1 段 Go 示例，可直接 `go run` |
-| `demo-02/` | 章节第 2 段 Go 示例，可直接 `go run` |
+| `demo-02/` | 章节第 2 段 Go 示例，需先起服务再运行（**需外部服务**，未启动时会连接失败，属正常；零基础可先跳过） |
 | `demo-03/` | 章节第 3 段 Go 示例，可直接 `go run` |
 | `case-04/` | 章节第 4 段测试 / 基准，`go test` 运行 |
 

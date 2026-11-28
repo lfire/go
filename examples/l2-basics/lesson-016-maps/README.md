@@ -15,6 +15,8 @@ go run ./lesson-016-maps/demo-01
 go run ./lesson-016-maps/demo-02
 go run ./lesson-016-maps/demo-03
 go run ./lesson-016-maps/demo-04
+go run ./lesson-016-maps/demo-05
+go run ./lesson-016-maps/demo-06
 ```
 
 ## 文件说明

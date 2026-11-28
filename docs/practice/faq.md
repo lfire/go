@@ -123,6 +123,22 @@ func main() {
 
 <Callout type="tip" title="还有别的问题" text="报错信息里最关键的是第一行：它通常包含错误码、文件路径与行号。把它连同 go version、go env 的输出一起记下来，排查效率会高很多。基础命令的用法集中在工具链全景一讲。" />
 
+## 练习的「参考实现」复制过去编译不过？
+
+这不是答案写错了：每讲 `## 动手练一练` 的参考实现是**要点骨架**，目的是让你把注意力放在本讲的核心写法上，而不是每次都重复一遍 `package main`、`import` 和全部变量声明。骨架里常出现三类需要你自己补的东西：
+
+| 骨架里长这样 | 它是什么 | 怎么补 |
+| --- | --- | --- |
+| `headerToken`、`debit`、`emptyMark`、`dir` 这类名字 | 本讲正文示例代码里定义过的常量或变量 | 回到本讲 §2 找到它的定义，直接抄过来 |
+| `done[1].Compensate()`、`lookup(key)` 这类调用 | 本讲已经实现、只是没重复贴出的函数 | 复制本讲对应的函数体，或从配套示例工程里取 |
+| 只有 `func ... { ... }` 没有文件头 | 一个函数片段 | 补 `package main` 与所需 `import`，再放进一个能调用的 `main()` |
+
+**三步补成可运行代码**：① 新建 `main.go`，写 `package main` 和骨架用到的 `import`；② 把骨架里的裸名字换成本讲正文里的具体值（例如把 `headerToken` 换成字符串 `X-Token`、`empty` 换成空串、`dir` 换成空串）；③ 把片段塞进 `main()` 或对应的测试函数，再 `go run main.go`。
+
+<Callout type="tip" title="更省事的路" text="每讲末尾的「配套示例工程」已经把完整可运行版本按 `demo-NN/`／`case-NN/` 拆好了。先照骨架自己写一遍，再对 README 里的命令跑一遍示例工程核对输出，学习效果最好；只想验证结论时直接跑示例工程也可以。" />
+
+<Callout type="warn" title="两种真的有问题，不要自己硬猜" text="如果骨架里出现省略号、中文变量名，或者用了本讲之后的讲次才教的 API，那是教程该修的地方；正常骨架只会省略文件头与本讲已定义的常量。" />
+
 ## 延伸阅读与继续练习
 
 [装好环境](/guide/setup) · [工具链全景](/guide/toolchain) · [包与模块](/foundation/packages) · [数组与切片](/basics/arrays-slices) · [错误处理](/basics/errors) · [课程总目录](/guide/curriculum)

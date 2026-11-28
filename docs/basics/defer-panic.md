@@ -152,6 +152,8 @@ func main() {
 
 ### 再推一层：LIFO、参数快照与 recover 的位置从哪来
 
+> 进阶选读 · 首次学习可跳过：本段提前用到阶段三到阶段九的内容，第一次读可以先做「动手练一练」，学完对应机制再回来看。
+
 `defer` 的先进后出能追到运行时结构：`runtime/runtime2.go` 里每个 G 上挂着 `_defer` 链表，每次 `defer` 语句在链头插入一条记录；Go 1.14 起多数场景改用开放编码（open-coded defer），把 defer 直接编译成函数末尾的布尔标记加延迟调用块，不再堆分配，但顺序与快照语义不变。参数在注册时求值，是因为 defer 记录里保存的是「已求值的实参副本」而非变量引用——`defer f(x)` 与 `defer func(){ f(x) }()` 的差别正由此而来：后者闭包捕获变量，读到调用时的最新值。`panic` 的传播写在 `go doc builtin.panic`：「normal execution of F stops immediately. Any functions whose execution was deferred by F are run in the usual way, and then F returns to its caller. To the caller G, the invocation of F then behaves like a call to panic」——即逐层展开、每层先跑完自己的 defer。`recover` 的限制同样在 `go doc builtin.recover`：「Executing a call to recover inside a deferred function (but not any function called by it) stops the panicking sequence」，括号里那句说明把 recover 包一层普通函数再调就失效了。`os.Exit` 不跑 defer，是因为它直接陷入系统调用结束进程，不经过 Go 的栈展开路径。
 
 ### 两条真实误解：错误写法与正确写法
@@ -169,6 +171,9 @@ func main() {
 包一层之后，recover 执行时已不在展开的 defer 帧里，只能返回 `nil`；配合命名返回值改写 `err`，才能把意外转成普通错误。
 
 ### 可验证实验：命令、输出与逐字段解释
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 ```bash
 go doc builtin.recover
@@ -236,6 +241,9 @@ func main() {
 
 ### 版本差异与适用边界
 
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
+
 | 版本 | 变化 | 适用边界 |
 | --- | --- | --- |
 | Go 1.14 | 开放编码 defer 成为默认 | 常见 defer 不再堆分配，循环里动态注册的仍走堆 |
@@ -246,6 +254,9 @@ func main() {
 适用边界还有两条：长循环里堆 defer 会把清理动作一直拖到函数结束，应拆成小函数或显式关闭；`recover` 只在同一 goroutine 的 defer 里有效，子 goroutine 里的 panic 不会传播到父 goroutine。
 
 ### 与 L3 底层、L10 实战的呼应
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 [第 034 讲](/core/defer-internals) 会展开 `_defer` 链表、堆分配 defer 与开放编码的性能对比；[第 027 讲](/core/escape-analysis) 解释闭包捕获为何让变量逃逸到堆；[第 035 讲](/core/startup) 讲 `init` 里 panic 的表现。工程上，[第 061 讲](/server/net-http) 在请求最外层挂带 `recover` 的中间件兜底。实战里，[第 105 讲](/projects/net-shortlink) 的处理器同样靠这一层防止单请求拖垮进程，[第 112 讲](/projects/kv-2-network) 用 `defer` 保证连接与锁一定被释放。
 

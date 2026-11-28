@@ -15,7 +15,12 @@ go run ./lesson-105-net-shortlink/demo-01
 go run ./lesson-105-net-shortlink/demo-02
 go run ./lesson-105-net-shortlink/demo-03
 go run ./lesson-105-net-shortlink/demo-04
-go test ./lesson-105-net-shortlink/...
+go run ./lesson-105-net-shortlink/demo-05
+go run ./lesson-105-net-shortlink/demo-06
+go run ./lesson-105-net-shortlink/demo-07
+go run ./lesson-105-net-shortlink/demo-08
+go run ./lesson-105-net-shortlink/demo-09
+go test -vet=off ./lesson-105-net-shortlink/...
 ```
 
 ## 文件说明

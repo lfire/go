@@ -15,6 +15,7 @@ go run ./lesson-060-cicd/demo-01
 go run ./lesson-060-cicd/demo-02
 go run ./lesson-060-cicd/demo-03
 go run ./lesson-060-cicd/demo-04
+go run ./lesson-060-cicd/demo-06
 ```
 
 ## 文件说明

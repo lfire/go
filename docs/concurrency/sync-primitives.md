@@ -13,6 +13,10 @@ description: 在共享内存场景选对原语，掌握互斥锁、读写锁、W
 <CheckList id="lesson-45" title="本讲目标" :items='["用 Mutex、RWMutex 保护共享数据，理解互斥粒度","写对 WaitGroup，知道 Add 为何在 goroutine 之外","用 sync.Once 实现并发安全的单例","用 Cond 做条件等待与广播，识别常见死锁"]' />
 
 ## 1. 先建立直觉
+
+> 本阶段的选择口诀（先记住这四行，每讲展开一条）：传递数据／所有权 → channel；保护共享状态 → `Mutex`（单个数值用 atomic）；广播结束 → `close(done)` 或 context；等待一批任务 → `WaitGroup` + context。判断顺序是「先问能不能不共享 → 再看共享的是什么 → 最后用 `-race` 证明」，完整决策表见[阶段四导览](/concurrency/)。
+
+> [阶段四导览](/concurrency/)的「并发工具怎么选」列出 Mutex、atomic、WaitGroup、Pool 各自适用与不适用的场景，学完本讲回来核对「什么时候别用它」那一列。
 把五个原语想成协作工具：Mutex 是「一次只进一人的会议室」；RWMutex 是「阅览室」，大家可同时看，但有人改书架就得清场；WaitGroup 是「点名册」，走一个划一个；Once 是「只贴一次的公告」；Cond 是「休息室门铃」，条件满足时按铃叫醒所有人。它们补的正是 channel 不擅长的那半边：对共享状态的直接保护。
 
 <ConceptDiagram type="lock" title="共享状态与同步原语" caption="Mutex 守临界区，WaitGroup 记进度，Once 管初始化，Cond 负责等待与唤醒" />

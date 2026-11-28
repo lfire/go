@@ -340,6 +340,8 @@ gRPC 放在 DATA 帧里的是 **Length-Prefixed-Message**：1 字节压缩标志
 
 ### 3.5 可验证实验：protoc、decode_raw 与 grpcurl
 
+> 动手前：`protoc` 需另装 `protoc-gen-go` / `protoc-gen-go-grpc` 两个插件，`grpcurl` 也是独立工具，且要求服务端开启反射。把前面的 `.proto` 保存成 `greeter.proto` 再执行；本机没有这些工具时，只读下面的 OutputBox 与逐字段解释即可，不必先搭完整链路。
+
 三条命令把「契约 → 字节 → 调用」整条链走一遍：
 
 ```bash

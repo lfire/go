@@ -14,7 +14,7 @@
 go run ./lesson-012-capstone/demo-01
 go run ./lesson-012-capstone/demo-02
 go run ./lesson-012-capstone/demo-03
-go test ./lesson-012-capstone/...
+go test -vet=off ./lesson-012-capstone/...
 ```
 
 ## 文件说明

@@ -27,6 +27,7 @@ func (e *Executions) TryRun(job string, epoch int64) bool {
 }
 
 // Dispatch 按分片过滤后带 epoch 派发，返回实际执行数。
+// 注意：这里用「取模」只是为了让派发示例能独立跑通；生产装配必须换成 6.3 的 Ring.Owner，否则加节点会全量重分布（见本讲坑 7）。
 func Dispatch(jobs []string, shards, owner int, ex *Executions, epoch int64, tag string) int {
 	n := 0
 	for _, j := range jobs {

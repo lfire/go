@@ -24,6 +24,8 @@ description: 用接口、错误、结构体与锁搭一个内存版 KV，做 CRU
 
 ## 2. 语法与规则
 
+> 读本讲前：这一讲会用 `sync.RWMutex`、`sync.WaitGroup`、`go func()` 与 `go test -race` 保护共享 map，它们分别要到第 045、038、049 讲才系统展开。此刻照抄即可，只需记住「多个 goroutine 同时读写同一份数据必须加保护」；本讲主线是接口抽象、错误模型与可重放的命令，不是并发 API 本身。
+
 先给出完整的接口与内存实现。三个要点：错误用包级哨兵暴露、锁用 `sync.RWMutex` 区分读写、`Keys()` 返回一份新切片而不是内部数据。
 
 ```go
@@ -292,6 +294,8 @@ func main() {
 
 ### 再推一层：fatal error、动态派发与返回副本的依据
 
+> 进阶选读 · 首次学习可跳过：本段提前用到阶段三到阶段九的内容，第一次读可以先做「动手练一练」，学完对应机制再回来看。
+
 这一讲把前面十二讲的结论装成系统，几条设计可以追到规范与运行时依据。其一，`map` 并发写触发的是运行时 `fatal error: concurrent map writes`——`runtime/map.go` 的 `mapassign` 在写前检查 `h.flags` 里的 `hashWriting` 标志，发现同一个 `hmap` 已被另一个 goroutine 标记写入就直接 `throw`；`throw` 是 fatal error，不是 panic，`recover` 拦不住，所以 `MemStore` 必须自己持锁，不能把加锁责任推给调用方。其二，`Storage` 接口之所以能换实现，是第 019 讲的隐式实现加第 030 讲的 itab 动态派发：`var store Storage = NewMemStore()` 的两个字分别指向 itab 与 `*MemStore`，方法调用经 itab 的方法表间接跳转，编译期只检查 `MemStore` 的方法集是否覆盖 `Storage`。其三，`Keys()` 返回新切片而不是内部数据，依据是第 013 讲的「切片是描述符」——直接返回内部切片会把底层数组的写权限一起交出去。其四，`defer s.mu.Unlock()` 紧贴 `Lock()`，依据是第 021 讲的 LIFO 与参数快照。错误用哨兵加 `errors.Is`，则来自第 020 讲的 Unwrap 链。
 
 ### 两条真实误解：错误写法与正确写法
@@ -309,6 +313,9 @@ func main() {
 切片是描述符，返回它等于把底层数组一起交出去；`map` 本身也不可并发读写，读锁期间必须完成拷贝再释放。
 
 ### 可验证实验：命令、输出与逐字段解释
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 ```bash
 go test -race ./...
@@ -409,6 +416,9 @@ func main() {
 
 ### 版本差异与适用边界
 
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
+
 | 版本 | 变化 | 适用边界 |
 | --- | --- | --- |
 | Go 1.9 | `sync.Map` 加入 | 读多写少、键集合稳定时可用 |
@@ -420,6 +430,9 @@ func main() {
 适用边界还有一条：全局一把 `RWMutex` 是最简单也最正确的选择，别急着上锁分片；等压测数据说明锁是瓶颈，再按第 113 讲的思路拆，过早优化会先把正确性赔进去。
 
 ### 与 L3 底层、L10 实战的呼应
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 [第 029 讲](/core/map-internals) 会展开 `hmap` 与 `hashWriting` 标志，[第 030 讲](/core/interface-internals) 讲 itab 动态派发，[第 045 讲](/concurrency/sync-primitives) 与 [第 049 讲](/concurrency/race) 分别给出锁原语与竞态判据；[第 052 讲](/engineering/unit-test) 用表驱动加 fake 替身测命令解析。实战里，[第 111 讲](/projects/kv-1-memory) 是本讲的直接延续，[第 113 讲](/projects/kv-3-async) 追加 WAL 与锁分片，[第 114 讲](/projects/kv-4-distributed) 演进到分片、副本与 Raft——今天留的每个接缝都在那里长出新东西。
 

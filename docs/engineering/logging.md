@@ -494,7 +494,7 @@ LOG_LEVEL=info
 
 ## 动手练一练
 
-<Exercise title="写一条可串联且脱敏的日志" task="用 slog 记录一次订单创建：带 trace_id 字段、金额字段，并把手机号脱敏后再记录。事件名保持稳定，不要拼进 message。" :hints='["用 logger.With(trace_id, tid) 派生带公共字段的 logger","手机号先经 mask 处理再作为字段值","其他业务信息都以键值对追加"]' solution="logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))\nlog := logger.With(trace_id, tid)\nlog.Info(order_created,\n    amount, 280,\n    phone, mask(phone),\n)" explain="事件名稳定、字段独立，trace_id 可被检索，敏感值先脱敏，这条日志才既能串联又不泄露隐私。" />
+<Exercise title="写一条可串联且脱敏的日志" task="用 slog 记录一次订单创建：带 trace_id 字段、金额字段，并把手机号脱敏后再记录。事件名保持稳定，不要拼进 message。" :hints='["用 logger.With(trace_id, tid) 派生带公共字段的 logger","手机号先经 mask 处理再作为字段值","其他业务信息都以键值对追加"]' solution="logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))\nlog := logger.With(&quot;trace_id&quot;, tid)\nlog.Info(&quot;order_created&quot;,\n    &quot;amount&quot;, 280,\n    &quot;phone&quot;, mask(phone),\n)" explain="事件名稳定、字段独立，trace_id 可被检索，敏感值先脱敏，这条日志才既能串联又不泄露隐私。" />
 
 ## 随堂检测
 

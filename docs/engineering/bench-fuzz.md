@@ -36,12 +36,15 @@ func Join(parts []string) string {
 	return strings.Join(parts, "-")
 }
 
+// 包级 sink：写进它编译器才无法证明结果没人用；写成 _ = Join(parts) 会被 DCE 消除。
+var sink string
+
 func BenchmarkJoin(b *testing.B) {
 	parts := []string{"go", "test", "bench"}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = Join(parts)
+		sink = Join(parts)
 	}
 }
 ```
@@ -93,6 +96,9 @@ import (
 	"testing"
 )
 
+// 包级 sink：写进它编译器才无法证明结果没人用；_ = 会被 DCE 消除。
+var sink string
+
 // JoinPlus 用 += 拼接，每次循环都产生新字符串。
 func JoinPlus(parts []string) string {
 	s := ""
@@ -116,7 +122,7 @@ func BenchmarkJoinPlus(b *testing.B) {
 	parts := []string{"go", "test", "bench"}
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		_ = JoinPlus(parts)
+		sink = JoinPlus(parts)
 	}
 }
 
@@ -124,18 +130,20 @@ func BenchmarkJoinBuilder(b *testing.B) {
 	parts := []string{"go", "test", "bench"}
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		_ = JoinBuilder(parts)
+		sink = JoinBuilder(parts)
 	}
 }
 ```
 
-<LineByLine title="逐行看一个 Benchmark" code="func BenchmarkJoin(b *testing.B) {\n    parts := []string{a, b, c}\n    b.ReportAllocs()\n    b.ResetTimer()\n    for i := 0; i != b.N; i++ {\n        _ = Join(parts)\n    }\n}" :notes='["基准函数固定以 Benchmark 开头，参数固定为指针","准备数据放在计时之外","打开 B/op 与 allocs/op 统计","把上面的准备耗时从计时里扣掉","循环次数由框架按稳定时长决定","结果必须被消费，避免被编译器整段消除","循环体闭合","函数闭合"]' />
+<LineByLine title="逐行看一个 Benchmark" code="func BenchmarkJoin(b *testing.B) {\n    parts := []string{a, b, c}\n    b.ReportAllocs()\n    b.ResetTimer()\n    for i := 0; i != b.N; i++ {\n        sink = Join(parts)\n    }\n}" :notes='["基准函数固定以 Benchmark 开头，参数固定为指针","准备数据放在计时之外","打开 B/op 与 allocs/op 统计","把上面的准备耗时从计时里扣掉","循环次数由框架按稳定时长决定","结果必须被消费，避免被编译器整段消除","循环体闭合","函数闭合"]' />
 
 ### b.N、ReportAllocs、ResetTimer 为什么必须这样写
 
 这几个细节不是仪式，每一个都对应一种会得出错误结论的失效方式。
 
-`b.N` 由框架动态调整而不是写死循环次数，是因为单次操作可能只有几纳秒：固定跑一千次，总时长短到被时钟分辨率与调度抖动淹没，测出来的数字不可信。`go test` 会不断加大 `N`，直到单次测量稳定在约 1 秒量级，再据此换算 `ns/op`；这也解释了为什么基准要配合 `-count` 跑多轮——单轮本身就带噪声。必须写 `_ = Join(parts)` 消费结果，是因为编译器会做死代码消除：返回值若从未被使用，整个循环可能被优化成空循环，`ns/op` 漂亮却是测了个寂寞。`b.ResetTimer()` 把准备数据的耗时排除在外，否则构造大切片的时间会被摊进每次操作，预处理越重、结论越偏。`b.ReportAllocs()` 单独做成开关，是因为分配统计需要额外的运行时插桩，默认关闭以避免测量动作本身干扰结果；而 `B/op` 与 `allocs/op` 恰恰是判断 GC 压力与逃逸点的关键证据（呼应第 027 讲）。
+`b.N` 由框架动态调整而不是写死循环次数，是因为单次操作可能只有几纳秒：固定跑一千次，总时长短到被时钟分辨率与调度抖动淹没，测出来的数字不可信。`go test` 会不断加大 `N`，直到单次测量稳定在约 1 秒量级，再据此换算 `ns/op`；这也解释了为什么基准要配合 `-count` 跑多轮——单轮本身就带噪声。必须把结果写进**包级变量 `sink`**（`sink = Join(parts)`），而不是写 `_ = Join(parts)`：后者同样会被死代码消除，因为编译器能证明返回值没人用；`_ =` 只挡「未使用的变量」这类编译错误，挡不住优化。少了这一步，`ns/op` 漂亮却是测了个寂寞。<Callout type="tip" title="那为什么其它讲的 benchmark 还在写 `_ =`？" text="不是全站写错：`_ = f()` 只有在「编译器能内联 f、且 f 没有副作用」时才会被整段消除。跨包调用、带 I/O、写全局状态、或编译器无法证明纯度的函数，结果虽被丢弃但计算仍会发生——那些 benchmark 用 `_ =` 是安全的。判据有两条：① `ns/op` 小到不合常理（比如几纳秒却做了一堆拼接），就要怀疑被测代码被优化没了；② 用 `go build -gcflags=-m` 或对比「写 sink」与「写 `_ =`」两组数字，差异显著就说明中招了。拿不准时统一写包级 sink 最稳妥，这也是本讲推荐的做法。" />
+
+`b.ResetTimer()` 把准备数据的耗时排除在外，否则构造大切片的时间会被摊进每次操作，预处理越重、结论越偏。`b.ReportAllocs()` 单独做成开关，是因为分配统计需要额外的运行时插桩，默认关闭以避免测量动作本身干扰结果；而 `B/op` 与 `allocs/op` 恰恰是判断 GC 压力与逃逸点的关键证据（呼应第 027 讲）。
 
 fuzz 采用「种子语料 + 不变量」而不是穷举，同样是被输入空间逼出来的：字符串的组合无限，Go 的 fuzzing 引擎做的是覆盖引导（coverage-guided）变异——从 `f.Add` 的种子出发，优先保留能触发新代码分支的输入，逐步逼近边界。因此它擅长找「让不变量崩溃」的输入，却不能证明「没有 bug」：不变量写错或没写，引擎再跑也不会报。找到反例后自动缩小（minimize）并落盘到 `testdata/fuzz`，是因为偶发输入这次生成得出、下次未必生成得出；把它固化成语料，普通 `go test` 也会重跑，才算完成「发现即防回归」的闭环。
 
@@ -154,7 +162,7 @@ fuzz 采用「种子语料 + 不变量」而不是穷举，同样是被输入空
 go test -bench=. -benchmem -count=6 ./... | tee old.txt
 # 只改一处实现，再采一次
 go test -bench=. -benchmem -count=6 ./... | tee new.txt
-go tool benchstat old.txt new.txt
+benchstat old.txt new.txt
 ```
 
 ```text
@@ -408,7 +416,9 @@ z  = (U − μ + 0.5) / σ        （加 0.5 是连续性校正）
 
 **边界与失效条件**：Mann–Whitney U 检验的是「两组分布是否相同 / 一组是否整体偏小」，对**中位数**差异敏感、对少数极端离群点不敏感，样本严重交错时结论保守；上面的精确 `p = 2/C(2n,n)` 只在「完全分离」时成立，一般情形要用含结（tie）校正的 `σ`；两轮基准若跑在不同机器、不同 Go 版本或不同 `-gcflags` 下，`n` 再大也只是在检验环境差异，不是代码差异——环境元数据那几行正是为此存在。benchstat 对 `B/op`、`allocs/op` 等其它指标分别做同样的检验，所以一次对比里可能 `sec/op` 显著下降、而 `allocs/op` 的 `p` 不显著。
 
-**版本前提**：本机 Go 1.23.8（darwin/arm64），benchstat 以 `golang.org/x/perf` 的实现为准（老版 `go get` 安装与新 `go tool benchstat` 的检验细节一致，均用秩和检验）；`-count` 语义、Mann–Whitney U 公式长期稳定。第 054 讲前面讲 `b.N` 自适应与 benchstat 输出读法，这里补的是 `p` 与 `n` 背后的统计模型，把「用数据而不是感觉」落到能手算的公式上。
+> 说明：`benchstat` 需要先用本节末尾的 `go install golang.org/x/perf/cmd/benchstat@latest` 安装。Go 1.24 起也支持把它写进 `go.mod` 的 `tool` 指令后用 `go tool benchstat` 调用，但**必须先注册**，否则会报 `no such tool "benchstat"`。
+
+**版本前提**：正文以 Go 1.23.8（darwin/arm64）为基线，benchstat 以 `golang.org/x/perf` 的实现为准（老版 `go get` 安装与新 `go tool benchstat` 的检验细节一致，均用秩和检验）；`-count` 语义、Mann–Whitney U 公式长期稳定。第 054 讲前面讲 `b.N` 自适应与 benchstat 输出读法，这里补的是 `p` 与 `n` 背后的统计模型，把「用数据而不是感觉」落到能手算的公式上。
 
 ### 三条最常见的误解
 
@@ -499,7 +509,7 @@ L10 里数字和反例都是硬需求：`/projects/kv-1-memory` 的 `Storage` �
 
 ## 动手练一练
 
-<Exercise title="给 Sum 写一个带内存统计的基准" task="函数 Sum(nums []int) int 返回切片元素之和。请写 BenchmarkSum：打开内存分配统计、重置计时器，并保证结果不会被编译器消除。" :hints='["函数签名是 func BenchmarkSum(b *testing.B)","准备切片放在计时之前，调用 b.ReportAllocs 与 b.ResetTimer","用 _ = Sum(nums) 消费返回值"]' solution="func BenchmarkSum(b *testing.B) {\n    nums := []int{1, 2, 3, 4}\n    b.ReportAllocs()\n    b.ResetTimer()\n    for i := 0; i != b.N; i++ {\n        _ = Sum(nums)\n    }\n}" explain="准备数据不计时，结果被消费，分配统计打开，这才是可对比的基准。" />
+<Exercise title="给 Sum 写一个带内存统计的基准" task="函数 Sum(nums []int) int 返回切片元素之和。请写 BenchmarkSum：打开内存分配统计、重置计时器，并保证结果不会被编译器消除。" :hints='["函数签名是 func BenchmarkSum(b *testing.B)","准备切片放在计时之前，调用 b.ReportAllocs 与 b.ResetTimer","不要写 _ = Sum(nums)：本讲 §3 讲过它会被死代码消除；把结果存进包级变量 sink，编译器才无法证明没人用"]' solution="var sink int\n\nfunc BenchmarkSum(b *testing.B) {\n    nums := []int{1, 2, 3, 4}\n    b.ReportAllocs()\n    b.ResetTimer()\n    for i := 0; i != b.N; i++ {\n        sink = Sum(nums)\n    }\n}" explain="准备数据不计时；结果写进包级 sink 而不是 _ =，否则编译器可能把整段循环优化掉；分配统计打开后才得到可对比的基准。" />
 
 ## 随堂检测
 

@@ -15,6 +15,10 @@ go run ./lesson-030-interface-internals/demo-01
 go run ./lesson-030-interface-internals/demo-02
 go run ./lesson-030-interface-internals/demo-03
 go run ./lesson-030-interface-internals/demo-04
+go run ./lesson-030-interface-internals/demo-05
+go run ./lesson-030-interface-internals/demo-06
+go run ./lesson-030-interface-internals/demo-07
+go run ./lesson-030-interface-internals/demo-08
 ```
 
 ## 文件说明

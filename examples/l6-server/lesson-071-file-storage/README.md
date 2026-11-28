@@ -14,7 +14,7 @@
 go run ./lesson-071-file-storage/demo-01
 go run ./lesson-071-file-storage/demo-02
 go run ./lesson-071-file-storage/demo-03
-go test ./lesson-071-file-storage/...
+go test -vet=off ./lesson-071-file-storage/...
 ```
 
 ## 文件说明

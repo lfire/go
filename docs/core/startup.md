@@ -56,6 +56,8 @@ func main() {
 
 ## 3. 深入一步
 
+> 读本讲源码段（30 秒）：`$(go env GOROOT)` 就是 Go 自己的源码目录；你的版本或 CPU 架构与正文基线不同时，行号、汇编指令和内联预算数字都会变，**以函数名、结构体名、字段名对照**才算数。按「找结构体定义 → 找改它的函数 → 看谁调用 → 用 `-gcflags=-m` / `GODEBUG` 验证一个可观察结论」四步读，不必逐行啃完文件；完整方法见[阶段三导览](/core/)。
+
 语言规范给的次序有三层：跨包按 import 依赖图做拓扑排序，被依赖的包先完成；同一包内先给包级变量按依赖求值；再按「文件名字典序、同文件内出现顺序」执行该包所有 `init`。`init` 没有参数、没有返回值、不能被引用，一个包可以有任意多个。
 
 <FlowTimeline :steps='[{"title":"rt0_go","desc":"汇编入口，设置 g0 栈与 argc、argv","tone":"gray"},{"title":"schedinit","desc":"初始化 P 数量、mheap、GC 与栈池","tone":"blue"},{"title":"newproc","desc":"创建 main goroutine，指向 runtime.main","tone":"blue"},{"title":"doInit","desc":"按 inittask 依赖图执行所有包级变量与 init","tone":"violet"},{"title":"main.main","desc":"用户入口，此时全局状态已就绪","tone":"green"}]' direction="horizontal" />
@@ -351,4 +353,6 @@ func main() {
 - init 只做轻量装配；全局大对象与重活会变成隐藏的启动成本。
 - `GODEBUG=inittrace=1` 是定位启动慢包的第一手工具。
 
-初始化跑完之后，机器真正执行的是编译器和链接器产出的指令。[下一讲：编译、链接、SSA 与内联](/core/compiler)
+初始化跑完之后，机器真正执行的是编译器和链接器产出的指令。
+
+[下一讲：编译、链接、SSA 与内联](/core/compiler)

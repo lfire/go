@@ -15,7 +15,10 @@ go run ./lesson-057-error-design/demo-01
 go run ./lesson-057-error-design/demo-02
 go run ./lesson-057-error-design/demo-03
 go run ./lesson-057-error-design/demo-04
-go test ./lesson-057-error-design/...
+go run ./lesson-057-error-design/demo-05
+go run ./lesson-057-error-design/demo-06
+go run ./lesson-057-error-design/demo-07
+go test -vet=off ./lesson-057-error-design/...
 ```
 
 ## 文件说明

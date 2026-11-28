@@ -16,9 +16,9 @@ description: 按十二要素把配置外置，掌握 flag 与环境变量优先�
 
 把程序想成一台咖啡机：豆子、水量、浓度是「配置」，机器本身是「代码」。换一种豆子不该把机器拆开重焊，只要从面板上换一项设置。十二要素应用讲的就是这件事——**代码与配置彻底分离**，同一份制品靠环境注入跑在不同环境。多个来源同时存在时，还要有明确的优先级，否则「到底听谁的」会变成线上谜案。
 
-<ConceptDiagram type="pipeline" title="配置来源的优先级链" labels="默认值::代码内建兜底|配置文件::viper 读取|环境变量::部署时注入|启动参数::flag 最终覆盖" caption="优先级从低到高，最终只留一份经过 Validate 的运行时配置" />
+<ConceptDiagram type="pipeline" title="配置来源的优先级链" labels="默认值::代码内建兜底|启动参数::flag 提供|环境变量::部署时注入（最终覆盖层）" caption="优先级从低到高，最终只留一份经过 Validate 的运行时配置" />
 
-一个实用的优先级约定是：代码内默认值最低，其次配置文件，再被环境变量覆盖，最后由启动参数兜底覆盖。这样本地调试可以用 flag 临时改一个值，而部署平台用环境变量统一注入，两者不冲突。
+本讲 `Load` 采用的约定是：代码内默认值最低，其次由 `flag` 提供启动参数，最后 `os.LookupEnv` 读取的环境变量覆盖它们——**环境变量是最终覆盖层**。代码里也能看到这个顺序（`flag.Parse()` 之后才查环境变量）。想临时改一个值，直接在该条命令前写环境变量即可；这与「flag 最高」的旧直觉正好相反，本讲的 Quiz 与 Predict 都按这个实现来判定。
 
 ## 2. 语法与规则
 
@@ -477,7 +477,7 @@ BenchmarkSyncMapStoreNewKey-12      4234443   58.54   ns/op   24 B/op  2 allocs/
 
 ## 动手练一练
 
-<Exercise title="给 Config 补上启动校验" task="为 Port 与 Timeout 两个字段写一个 Validate 方法，任一为 0 就返回错误，避免非法配置流到运行期。" :hints='["方法签名用值接收者即可，返回 error","用 fmt.Errorf 给出可读的错误信息","两个字段都要检查"]' solution="func (c Config) Validate() error {\n    if c.Port == 0 {\n        return fmt.Errorf(port_invalid)\n    }\n    if c.Timeout == 0 {\n        return fmt.Errorf(timeout_invalid)\n    }\n    return nil\n}" explain="校验集中在 Load 末尾调用，非法配置在进程启动阶段就失败，而不是等请求打进来才崩。" />
+<Exercise title="给 Config 补上启动校验" task="为本讲 Config 的 Addr 与 Workers 两个字段写一个 Validate 方法：Addr 为空或 Workers 为 0 就返回错误，避免非法配置流到运行期。" :hints='["方法签名用值接收者即可，返回 error","用 fmt.Errorf 给出可读的错误信息","两个字段都要检查"]' solution="func (c Config) Validate() error {\n    if c.Addr == &quot;&quot; {\n        return fmt.Errorf(&quot;addr_required&quot;)\n    }\n    if c.Workers == 0 {\n        return fmt.Errorf(&quot;workers_required&quot;)\n    }\n    return nil\n}" explain="字段与本讲 §2 的 Config 定义一致（Addr / Workers / Debug）；校验放在入口、解析完立刻调用，非法值不会流到运行期。" />
 
 ## 随堂检测
 
@@ -487,7 +487,7 @@ BenchmarkSyncMapStoreNewKey-12      4234443   58.54   ns/op   24 B/op  2 allocs/
 
 ## 一页纸速记
 
-<KnowledgeCard :points='["代码与配置分离，同一份镜像靠环境注入跑多套环境","优先级明确：默认值、配置文件、环境变量、启动参数","只在入口解析一次，解析完立刻 Validate","热加载整份替换，读侧永远看到完整配置"]' :pitfalls='["配置硬编码：DSN、密钥、环境判断写死在代码里","逐字段热更新，导致读侧看到新旧混杂","密钥明文进配置文件，Validate 只判非空"]' summary="配置的工程目标是可移植：换环境不改代码、不重新构建，且在启动那一刻就知道配置是否合法。" />
+<KnowledgeCard :points='["代码与配置分离，同一份镜像靠环境注入跑多套环境","优先级明确：默认值 → flag 启动参数 → 环境变量（最终覆盖层）","只在入口解析一次，解析完立刻 Validate","热加载整份替换，读侧永远看到完整配置"]' :pitfalls='["配置硬编码：DSN、密钥、环境判断写死在代码里","逐字段热更新，导致读侧看到新旧混杂","密钥明文进配置文件，Validate 只判非空"]' summary="配置的工程目标是可移植：换环境不改代码、不重新构建，且在启动那一刻就知道配置是否合法。" />
 
 ## 小结与下一讲
 

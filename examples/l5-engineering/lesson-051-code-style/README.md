@@ -15,6 +15,8 @@ go run ./lesson-051-code-style/demo-01
 go run ./lesson-051-code-style/demo-02
 go run ./lesson-051-code-style/demo-03
 go run ./lesson-051-code-style/demo-04
+go run ./lesson-051-code-style/demo-05
+go run ./lesson-051-code-style/demo-06
 ```
 
 ## 文件说明

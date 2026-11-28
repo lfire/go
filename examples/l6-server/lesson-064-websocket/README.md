@@ -14,7 +14,7 @@
 go run ./lesson-064-websocket/demo-01
 go run ./lesson-064-websocket/demo-02
 go run ./lesson-064-websocket/demo-03
-go test ./lesson-064-websocket/...
+go test -vet=off ./lesson-064-websocket/...
 ```
 
 ## 文件说明

@@ -300,7 +300,13 @@ func main() {
 gRPC 的负载均衡最容易在本地用多实例直观看到。起三个监听不同端口的实例，让客户端用 round_robin 连续调用，观察请求落在哪些端口：
 
 ```bash
-# 本地起 3 个实例
+# 想直接看可运行版本：`go run ./lesson-076-load-balance/demo-01`（示例工程已提供等价实现，不必自己造二进制）。
+# 这两个二进制需要先自己构建（examples 里没有现成的 ./greeter / ./client）：
+#   go build -o greeter ./lesson-076-load-balance/demo-01
+#   go build -o client  ./lesson-076-load-balance/demo-02
+> 说明：`examples/l7-microservice/lesson-076-load-balance/demo-02` 用内存模拟轮询，输出是 `A A B A C A` 这类后端字母序列；同讲的 demo-01 输出的是后端 IP 地址列表；下面这段 `./greeter`/`./client` 是**多进程生产示意**，需要自己实现 gRPC 服务端与客户端，两者不是同一份输出，别拿框里的 `hit 10.0.0.1:9001` 去核对 demo。
+
+# 本地起 3 个实例（需自备上面两个二进制）
 for p in 9001 9002 9003; do ./greeter -port "$p" & done
 
 # 客户端按 service config 声明 round_robin，连续发起调用

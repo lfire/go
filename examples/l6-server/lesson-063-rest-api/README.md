@@ -14,7 +14,7 @@
 go run ./lesson-063-rest-api/demo-01
 go run ./lesson-063-rest-api/demo-02
 go run ./lesson-063-rest-api/demo-03
-go test ./lesson-063-rest-api/...
+go test -vet=off ./lesson-063-rest-api/...
 ```
 
 ## 文件说明

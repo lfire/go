@@ -16,7 +16,7 @@ description: 掌握 map 的 CRUD、comma-ok、遍历无序、Set 技巧与并发
 
 把 map 想成带索引的档案柜：键经过哈希函数算出一个桶号，柜子里按桶分格存放键值对，取数据时再算一次桶号就能直接定位，不必从头翻。这带来两个必然结果：查找很快，但格子之间没有先后顺序，所以遍历顺序无法依赖；同一个键只能对应一个位置，重复赋值就是覆盖。
 
-<ConceptDiagram type="map-hmap" title="map 是哈希表" caption="定位桶、比 tophash、再比 key；格子之间没有顺序" />
+<ConceptDiagram type="map-hmap" title="map 是哈希表" caption="定位桶、比 tophash（桶内哈希前缀）、再比 key；格子之间没有顺序" />
 
 为什么不让 map 保持插入顺序？维护顺序会拖慢每次写入，把哈希表的均摊常数成本拉高。Go 把顺序交给调用方：真需要就自己取键排序，只做查找的场景不必为用不到的能力付费。
 
@@ -124,6 +124,9 @@ func main() {
 <Compare title="遍历 map 的两种写法" :panels='[{"label":"写法 A","code":"for k, v := range m {\n    fmt.Println(k, v)\n}","note":"顺序不保证，输出每次可能不同"},{"label":"写法 B","code":"keys := make([]string, 0, len(m))\nfor k := range m {\n    keys = append(keys, k)\n}\nslices.Sort(keys)","note":"先排序再访问，结果稳定"}]' />
 
 ## 4. 工程实践
+
+
+<Callout type="note" title="本节的加深层怎么读（零基础先看这条）" text="本节前半是可以直接用的工程经验；从「把镜头再推近一层」之类的转场句开始，会把结论追到 `unsafe`、`-gcflags`、runtime 源码、goroutine 与 `sync` 等阶段三到阶段九的内容。第一次读请**只记住每段加粗结论**，跳过具体命令与源码字段，直接做「动手练一练」与「随堂检测」。本节里嵌的 Predict 是本讲检测题，答案与依据都写在题目后面的解析里，不用先读懂这几段也能作答；学完对应机制再回来细读。" />
 
 map 不是并发安全的：多个 goroutine 同时写会触发运行时的 `fatal error: concurrent map writes`，而且这是 fatal error，`recover` 拦不住。读多写少的场景可以用 `sync.RWMutex`，或者直接用标准库的 `sync.Map`；下面用互斥锁保护累加，属于最常见的兜底写法。
 
@@ -269,6 +272,8 @@ func main() {
 
 ### 再推一层：不可取址、键可比较与随机顺序的规范依据
 
+> 进阶选读 · 首次学习可跳过：本段提前用到阶段三到阶段九的内容，第一次读可以先做「动手练一练」，学完对应机制再回来看。
+
 `&m[k]` 编译失败，根本依据不是「扩容会搬元素」这条运行时现象，而是规范层面的可寻址性：Go 语言规范「Address operators」规定取址操作数必须是 addressable，而「Index expressions」明确 map 的 index 表达式**不是** addressable。所以无论 `make` 给多大容量、是否真的会扩容，编译器在类型检查阶段就拒绝 `&m[k]`；「扩容会搬动元素、地址不稳定」是设计动机，不是判定条件。同理 `m[k].Field = v` 也失败：map 返回的是 value 的一份拷贝，且这份拷贝不可寻址，无法给它的字段赋值；正确姿势是「取出 — 改字段 — 整体赋值回去」，或把 value 存成指针。键必须可比较也写在规范「Map types」里：`==` 与 `!=` 必须对键类型完全有定义，否则编译器报 `invalid map key type`，因此数组、可比较的结构体、指针可以作键，切片、map、函数不行。遍历顺序不保证则来自 `runtime/map.go` 的 `mapiterinit`：`fastrand()` 随机选起始桶与桶内偏移，`mapiternext` 顺序扫桶，所以顺序既不稳定也不该被依赖；规范同时写明「迭代中删除当前键安全，新增键可能被扫到也可能不被扫到」，这正是桶扫描的直接推论。
 
 ### 两条真实误解：错误写法与正确写法
@@ -286,6 +291,9 @@ func main() {
 这与「切片传参改元素互相看见、但 `append` 换数组不回传」是同一套规则：描述符按值传，共享的是它指向的数据结构。
 
 ### 可验证实验：命令、输出与逐字段解释
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 ```bash
 go build ./...
@@ -360,6 +368,9 @@ func main() {
 
 ### 版本差异与适用边界
 
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
+
 | 版本 | 变化 | 适用边界 |
 | --- | --- | --- |
 | Go 1.18 | `any` 成为 `interface{}` 别名，可作 map 的 value 类型 | 与 `interface{}` 等价 |
@@ -372,6 +383,9 @@ func main() {
 适用边界还有两条：`clear(m)` 只删键、不缩桶，长期膨胀的缓存要定期重建而非只清键；键类型若有不可比较字段（如含切片的结构体）同样编译失败，别等运行时才发现。
 
 ### 与 L3 底层、L10 实战的呼应
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 [第 029 讲](/core/map-internals) 会展开 `hmap`/`bmap`、桶分裂与渐进扩容，把「为什么地址不稳定」落到结构里；[第 030 讲](/core/interface-internals) 解释 map 里装 `any` 时的动态类型；[第 045 讲](/concurrency/sync-primitives) 与 [第 049 讲](/concurrency/race) 分别给出 `RWMutex` 与竞态的判据。实战里，[第 111 讲](/projects/kv-1-memory) 的 `MemStore` 就是「一张 map 加一把锁」，[第 116 讲](/projects/micro-seckill) 的库存热点 key 则把锁粒度与 `sync.Map` 的取舍摆到台面上。
 

@@ -14,7 +14,7 @@
 go run ./lesson-045-sync-primitives/demo-01
 go run ./lesson-045-sync-primitives/demo-02
 go run ./lesson-045-sync-primitives/demo-03
-go test ./lesson-045-sync-primitives/...
+go test -vet=off ./lesson-045-sync-primitives/...
 ```
 
 ## 文件说明

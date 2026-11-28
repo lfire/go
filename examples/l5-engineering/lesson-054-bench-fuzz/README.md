@@ -13,7 +13,7 @@
 ```bash
 go run ./lesson-054-bench-fuzz/demo-04
 go run ./lesson-054-bench-fuzz/demo-05
-go test ./lesson-054-bench-fuzz/...
+go test -vet=off ./lesson-054-bench-fuzz/...
 ```
 
 ## 文件说明

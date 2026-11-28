@@ -154,6 +154,9 @@ func main() {
 
 ## 4. 工程实践
 
+
+<Callout type="note" title="本节的加深层怎么读（零基础先看这条）" text="本节前半是可以直接用的工程经验；从「把镜头再推近一层」之类的转场句开始，会把结论追到 `unsafe`、`-gcflags`、runtime 源码、goroutine 与 `sync` 等阶段三到阶段九的内容。第一次读请**只记住每段加粗结论**，跳过具体命令与源码字段，直接做「动手练一练」与「随堂检测」。本节里嵌的 Predict 是本讲检测题，答案与依据都写在题目后面的解析里，不用先读懂这几段也能作答；学完对应机制再回来细读。" />
+
 排查这类 bug 有固定路径：先看 `go.mod` 里 `go` 指令的版本，再确认闭包是否捕获了循环变量，最后检查是否把 `&v` 或 `v` 存进了长生命周期容器。即使已升级到 1.22，显式写 `v := v` 仍是低成本的兼容写法，能让代码在老模块里同样正确。
 
 <Compare title="循环变量交给 goroutine" :panels='[{"label":"写法 A","code":"for _, s := range items {\n    go func() {\n        use(s)\n    }()\n}","note":"旧语义下闭包读到同一个 s"},{"label":"写法 B","code":"for _, s := range items {\n    s := s\n    go func() {\n        use(s)\n    }()\n}","note":"局部副本，各版本都正确"}]' />
@@ -256,6 +259,8 @@ func main() {
 
 ### 再推一层：副本、迭代次数与随机顺序的规范依据
 
+> 进阶选读 · 首次学习可跳过：本段提前用到阶段三到阶段九的内容，第一次读可以先做「动手练一练」，学完对应机制再回来看。
+
 副本语义能一路追到规范「For statements with range clause」：range 表达式在循环开始前求值一次，随后每轮把迭代值「像赋值语句一样」赋给迭代变量——赋值即拷贝，所以 `v` 是元素副本，改它不回写容器；对切片，规范还规定迭代次数取当时的 `len`，这是「循环内 append 不会拉长遍历」的依据。`go doc go/ast.RangeStmt` 里 `X Expr // value to range over` 与 `Key, Value Expr` 正好对应这两件事。Go 1.22 的改动也是规范层面的：条款改为「每轮迭代各有自己独立的迭代变量」，于是闭包与 `&v` 各自绑定到不同实例；实现上 `cmd/compile/internal/walk/range.go` 把 range 降级成普通循环，1.22 起在循环体内插入变量声明，等价于编译器替你写了 `v := v`。map 的顺序随机不是编译器决定，而是运行时：`runtime/map.go` 的 `mapiterinit` 用 `fastrand()` 随机挑起始桶与桶内偏移，`mapiternext` 从那里线性扫，所以每次遍历起点都不同，且「删除当前键安全、新增键可能被扫到也可能不被扫到」正是桶扫描的直接后果。字符串 range 则按 `utf8.DecodeRuneInString` 逐个解出 rune，下标是字节偏移而非字符序号——这是副本语义在字符串上的特例。
 
 ### 两条真实误解：错误写法与正确写法
@@ -273,6 +278,9 @@ func main() {
 range 表达式只求值一次，编译器把当时的描述符（含 `len`）存进循环；之后给 `nums` 重新赋值，也影响不到已保存的迭代计划。
 
 ### 可验证实验：命令、输出与逐字段解释
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 ```bash
 go build -gcflags=-m main.go
@@ -348,6 +356,9 @@ func main() {
 
 ### 版本差异与适用边界
 
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
+
 | 版本 | 变化 | 依据 |
 | --- | --- | --- |
 | Go 1.21 | `GOEXPERIMENT=loopvar` 可预览每轮新变量 | 实验开关，需显式开启 |
@@ -359,6 +370,9 @@ func main() {
 适用边界还有一条：字符串 range 的下标是字节偏移，含中文时不能当字符序号用；map 遍历里 `delete` 当前键安全，但新增键是否被扫到不确定，别把顺序写进快照或签名。
 
 ### 与 L3 底层、L10 实战的呼应
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 [第 028 讲](/core/slice-internals) 会从 SliceHeader 解释 range 为何只拷描述符，[第 029 讲](/core/map-internals) 展开 `mapiterinit` 的随机起点与渐进扩容，[第 027 讲](/core/escape-analysis) 用 `-gcflags=-m` 把「闭包捕获导致逃逸」讲透，[第 049 讲](/concurrency/race) 则说明 `-race` 能抓与不能抓的边界。实战里，[第 109 讲](/projects/concurrent-crawler) 的 worker pool 正是「把循环变量交给 goroutine」的高发现场，[第 107 讲](/projects/data-log-etl) 的 pipeline 同样要先确认 `go` 指令版本再定写法。
 

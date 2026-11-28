@@ -9,6 +9,29 @@ description: 掌握 CSP 与 GMP，能写出正确、可诊断的并发程序
 
 > Go 最吸引人的地方在这里，最容易写出隐蔽 bug 的地方也在这里。我们把 CSP 思想、GMP 调度、channel 底层、同步原语、context 与常见并发模式串成一条线，最后用 race detector 把「我以为是安全的」变成「我能证明是安全的」。
 
+## 并发工具怎么选：一张决策表
+
+学到 042–049 讲时最容易卡住的，不是「每个 API 怎么用」，而是「这个需求到底该用哪个」。下面这张表把选择依据一次列清，写真实代码或调故障时回来查即可。
+
+| 你的需求 | 用什么 | 关键约束 | 什么时候别用它 |
+| --- | --- | --- | --- |
+| 把数据／所有权交给另一个 goroutine | channel | 交出指针后发送方不要再改；关闭只由发送方做 | 只是保护一个共享变量（Mutex 更简单）；要向多个 goroutine 广播状态（用 `close(done)` 或 context） |
+| 多个 goroutine 读写同一份状态 | `sync.Mutex` / `RWMutex` | 临界区内不做阻塞 I/O；按不变式划分锁粒度 | 只是单个计数器（atomic 更轻）；状态本来可以做成不可变值交接 |
+| 单个数值的并发加减／读 | `sync/atomic` | 只适合简单值；复合操作仍要锁 | 需要「先检查再使用」的复合逻辑（那会退化成 TOCTOU，必须用锁） |
+| 等一批任务跑完 | `sync.WaitGroup` | `Add` 在 `go` 之前、`Done` 用 `defer`、`Wait` 只调一次 | 需要取消或超时（改用 context，并让 goroutine 监听 `Done()`） |
+| 传取消、超时与请求作用域的值 | `context.Context` | 只放请求级数据；父子取更早的 deadline | 想长期保存状态（context 随请求结束） |
+| 多路复用、超时、非阻塞探测 | `select` | 每个阻塞路径都要有退出口；`default` 会忙等 | 只有一个 channel（直接收发更清楚） |
+| 复用临时对象减少分配 | `sync.Pool` | GC 可能随时清空；`Put` 之后不再持有 | 存连接或长生命周期对象（用显式池／连接池） |
+| 判断「有没有竞态」 | `go test -race` | 只报无同步的冲突访问，抓不到逻辑竞态 | 想证明业务正确性（要靠并发测试与不变式审查） |
+
+### 三条通用的判断顺序
+
+1. **先问能不能不共享**：把状态做成值、用 channel 交接，通常比加锁简单，也更容易推理。
+2. **再问共享的是什么**：一个数值 → atomic；一段复合不变式 → Mutex；一批任务的生命周期 → WaitGroup + context。
+3. **最后问怎么证明它对**：`-race` 只排掉一类错误，还要写并发测试（`-race -count=20`）、逐条检查每个阻塞路径都有退出信号。
+
+<Callout type="tip" title="这张表怎么用" text="它是 042–049 讲的索引：第 042/043 讲 channel、044 select、045 sync、046 atomic/Pool、047 context、048 并发模式、049 竞态判据。写代码前扫一眼表格，学完某一讲回来核对「什么时候别用它」那一列，比记 API 签名更能提升判断力。" />
+
 ## 这一阶段学完你能做什么
 
 <CheckList id="goal-L4" title="阶段目标" :items='["能画出 GMP 模型并解释一次调度循环","能选对 channel / Mutex / atomic 并说明取舍","能用 context 统一取消一整棵调用树","能用 -race 定位并修复数据竞争"]' />
@@ -37,6 +60,8 @@ description: 掌握 CSP 与 GMP，能写出正确、可诊断的并发程序
 ## 怎么学这一阶段
 
 务必打开交互实验台逐语句走一遍 slice 扩容之外的两个场景：GMP 调度与 channel 收发。并发的直觉靠静态文字很难建立。
+
+<Callout type="tip" title="本阶段跟做约定（先读一遍，少踩很多坑）" text="本阶段的 `go test -race -run=TestXxx`、`go test -bench` 命令要在配套示例工程 `examples/l4-concurrency` 目录下执行，测试代码在那里按 `case-NN/` 拆好；在空目录直接跑会得到 `matched no packages`。`SHOW_RACE=1` 是示例工程自定义的环境开关，开启后跑出 FAIL / DATA RACE 报告正是实验目的，不是环境坏了。`GODEBUG=schedtrace`、`go tool pprof -mutex` 等观察命令可选，初学先看主线结论即可。" />
 
 <Callout type="warn" title="最容易踩的坑" text="不确定是否该用 channel 时，先问「是在传递数据，还是在传递信号，还是只是要互斥」。多数同步需求用 sync 包更直白。" />
 

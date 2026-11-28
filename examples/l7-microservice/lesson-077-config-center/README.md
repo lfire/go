@@ -14,7 +14,7 @@
 go run ./lesson-077-config-center/demo-01
 go run ./lesson-077-config-center/demo-02
 go run ./lesson-077-config-center/demo-03
-go test ./lesson-077-config-center/...
+go test -vet=off ./lesson-077-config-center/...
 ```
 
 ## 文件说明

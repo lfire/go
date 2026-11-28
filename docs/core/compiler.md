@@ -41,11 +41,13 @@ func main() {
 
 命令：`go build -gcflags=-m inline.go 2>&1 | grep inline` 看决策；再 `go build -o inline inline.go && go tool objdump -s 'main.main' ./inline | grep CALL`，已内联时能看到对 `main.add` 的调用、却看不到对 `main.double` 的调用，因为后者的函数体被铺进了调用点。
 
-<OutputBox title="-gcflags=-m 的典型输出" output="can inline double with cost 4 as: func(int) int { return x * 2 }\ncannot inline add: marked go:noinline\nmain.main 中可见 CALL main.add，无 CALL main.double" note="cost 是内联成本估算，超过预算或含昂贵构造的函数会被拒绝内联。" />
+<OutputBox title="-gcflags=-m 的典型输出" output="can inline double with cost 4 as: func(int) int { return x * 2 }\ncannot inline add: marked go:noinline\nmain.main 中可见 CALL main.add，无 CALL main.double" note="这是 go build -gcflags=-m 的输出，不是上面程序的 stdout（程序只打印 3 与 42）。cost 是内联成本估算，超过预算或含昂贵构造的函数会被拒绝内联。" />
 
 <LineByLine code="// 对照：add 带 //go:noinline，double 不带\nfunc double(x int) int { return x * 2 }\nfmt.Println(double(21))" :notes='["对照：add 被 //go:noinline 禁用内联，double 没有该指令","成本极低的函数体，会被编译器内联进调用点","调用点被替换成内联后的表达式，不再产生 CALL"]' />
 
 ## 3. 深入一步
+
+> 读本讲源码段（30 秒）：`$(go env GOROOT)` 就是 Go 自己的源码目录；你的版本或 CPU 架构与正文基线不同时，行号、汇编指令和内联预算数字都会变，**以函数名、结构体名、字段名对照**才算数。按「找结构体定义 → 找改它的函数 → 看谁调用 → 用 `-gcflags=-m` / `GODEBUG` 验证一个可观察结论」四步读，不必逐行啃完文件；完整方法见[阶段三导览](/core/)。
 
 SSA（静态单赋值）要求每个变量只被赋值一次，控制流汇合处用 Phi 节点挑选来自不同分支的值。这种形式让常量传播、死代码消除、公共子表达式消除、边界检查消除（BCE）与 nil 检查消除都能用统一的数据流分析完成。用 `GOSSAFUNC=main.sum go build bce.go` 会在当前目录生成 `ssa.html`，逐 pass 展示 IR 怎么被改写。
 
@@ -109,7 +111,7 @@ go build -gcflags='-d=ssa/check_bce/debug=1' bce.go 2>&1 | grep -i isinbounds ||
 
 <OutputBox title="go version -m 输出节选（Go 1.23 / darwin arm64）" output="./inline: go1.23.8\n    path    command-line-arguments\n    build   -buildmode=exe\n    build   -compiler=gc\n    build   CGO_ENABLED=1\n    build   GOARCH=arm64\n    build   GOOS=darwin" note="此处为节选，完整输出还含多行 CGO_* 设置；build 行记录平台与 cgo 前提。" />
 
-逐字段解释：首行 `go1.23.4` 是编译器版本，直接决定本讲所有优化能力；`build` 行里 `GOARCH`/`GOOS`/`CGO_ENABLED` 是平台与 cgo 前提，`-compiler=gc` 说明用的正是这套编译器。`go tool nm -size` 的三列是地址、符号类型与「函数名加字节大小」，`T` 是代码、`R` 是只读数据、`D` 是可写数据；在 `inline` 这个样本里通常只列出 `main.main` 与被 `//go:noinline` 强行保留的 `main.add`，而 `main.double` 因被完全内联且无其它引用，不再作为独立符号出现——把 `-gcflags=-m` 的「can inline」与链接产物对上了。`-d=ssa/check_bce/debug=1` 若被支持，会打印 `Found IsInBounds` 之类的行，指出具体哪一行的边界检查被消除。
+逐字段解释：首行 `go1.23.8` 是编译器版本，直接决定本讲所有优化能力；`build` 行里 `GOARCH`/`GOOS`/`CGO_ENABLED` 是平台与 cgo 前提，`-compiler=gc` 说明用的正是这套编译器。`go tool nm -size` 的三列是地址、符号类型与「函数名加字节大小」，`T` 是代码、`R` 是只读数据、`D` 是可写数据；在 `inline` 这个样本里通常只列出 `main.main` 与被 `//go:noinline` 强行保留的 `main.add`，而 `main.double` 因被完全内联且无其它引用，不再作为独立符号出现——把 `-gcflags=-m` 的「can inline」与链接产物对上了。`-d=ssa/check_bce/debug=1` 若被支持，会打印 `Found IsInBounds` 之类的行，指出具体哪一行的边界检查被消除。
 
 **为什么这样设计**：SSA 让「每个变量只赋一次加 Phi 合并」把控制流与数据流显式化，常量传播、CSE、DCE、BCE 能在同一套数据流框架里完成，不必为每种优化各写一遍遍历；代价是构造 SSA 与多轮 pass 增加编译时间。内联预算约 80 是「编译时间与二进制体积」对「运行时收益」的取舍：无限内联会让二进制膨胀、指令缓存命中下降、编译变慢，过小则错失跨函数逃逸分析与 BCE 的连带收益。静态链接把 runtime 与依赖一起打进单个二进制，部署简单、无动态库版本地狱，代价是体积与无法共享 libc（启用 cgo 时例外）。替代方案（JIT 或解释执行）能按运行时 profile 优化，但要带运行时编译器、预热成本与冷启动延迟，与 Go「秒级编译加快速启动」的定位冲突。
 
@@ -221,7 +223,7 @@ sed -n '591,610p' "$(go env GOROOT)/src/cmd/compile/internal/inline/inlheur/scor
 | 常见误解 | 正解 | 可验证依据 |
 | --- | --- | --- |
 | `go build -gcflags=-m` 的输出是稳定 API，可写脚本解析 | 诊断措辞随版本变（`escapes to heap`、`moved to heap`、`does not escape` 同类），只用于人工核对 | 换一个 Go 版本重跑同一命令 |
-| 内联后函数符号还在二进制里 | 被完全内联且无其它引用的函数，其独立符号可能不再出现 | `go tool nm -size | grep main.` 的结果 |
+| 内联后函数符号还在二进制里 | 被完全内联且无其它引用的函数，其独立符号可能不再出现 | `go tool nm -size` 再按函数名过滤的结果 |
 | 看了 `ssa.html` 就等于看到最终机器码 | SSA 之后还有 lower、汇编、链接与调度，最终指令可能再变 | `GOSSAFUNC` 与 `go tool objdump` 对照 |
 
 边界要点：Go 1.17 起 amd64 等平台改用寄存器 ABI，汇编里参数位置与旧资料不同；Go 1.20 起支持 PGO（`-pgo`，Go 1.21 起默认读取 `default.pgo`），内联与去虚拟化决策会因 profile 变化；`-gcflags` 默认只作用于当前包，要观察标准库优化得用 `-gcflags=all=-m`；`GOSSAFUNC` 生成的 `ssa.html` 只覆盖指定函数、不含链接与调度后的结果；`//go:noinline`、`//go:linkname` 等编译指令不保证跨版本稳定；`go tool nm` 的符号可能因死代码消除而缺失，别把「符号不在」直接当成「函数没写」；观测 BCE 的 `-d=ssa/check_bce/debug` 属于编译器内部开关，不同版本可能改名或移除。
@@ -281,4 +283,6 @@ func main() {
 - 内联是「小函数免费、还能带动其它优化」的关键，但受预算与构造限制。
 - 逃逸、内联、边界检查都能用命令验证，别凭感觉调优。
 
-编译器也留了一道绕过类型系统的后门，代价与边界正是最后一讲。[下一讲：unsafe、cgo 与跨边界成本](/core/unsafe-cgo)
+编译器也留了一道绕过类型系统的后门，代价与边界正是最后一讲。
+
+[下一讲：unsafe、cgo 与跨边界成本](/core/unsafe-cgo)

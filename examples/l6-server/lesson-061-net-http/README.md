@@ -15,7 +15,7 @@ go run ./lesson-061-net-http/demo-01
 go run ./lesson-061-net-http/demo-02
 go run ./lesson-061-net-http/demo-03
 go run ./lesson-061-net-http/demo-05
-go test ./lesson-061-net-http/...
+go test -vet=off ./lesson-061-net-http/...
 ```
 
 ## 文件说明

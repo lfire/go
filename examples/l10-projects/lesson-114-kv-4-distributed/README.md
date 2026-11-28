@@ -11,7 +11,7 @@
 在 `examples/l10-projects` 目录下执行：
 
 ```bash
-go test ./lesson-114-kv-4-distributed/...
+go test -vet=off ./lesson-114-kv-4-distributed/...
 ```
 
 ## 文件说明

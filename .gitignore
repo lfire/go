@@ -8,3 +8,14 @@ docs/.vitepress/cache/
 
 # 教程原始素材 / 草稿保留在本地，不随 Pages 站点一起推送。
 drafts/
+
+# 本地实验编译产物
+*.o
+
+# 审查用的中间基线快照与本地工作日志（工具脚本与学习档案仍入库）
+.workbuddy/pre-depth/
+.workbuddy/pre-depth2/
+.workbuddy/pre-depth3/
+.workbuddy/pre-expansion/
+.workbuddy/md-backup/
+.workbuddy/memory/

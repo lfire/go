@@ -168,7 +168,7 @@ func main() {
 
 真实项目里建议为对外数据单独定义 DTO 结构体，每个字段都写全 tag，不要把内部领域结构体直接 `Marshal` 出去——内部字段改名会立刻变成接口事故。编解码的 `error` 一律检查；`Marshal` 对含 `chan`、`func`、循环引用的值会报错，`Unmarshal` 对格式错误、类型不匹配会报错，两者都不该被 `_` 丢掉。
 
-遇到大响应体或上传的 JSON 流，别用 `Marshal` 攒出整个 `[]byte`，改用 `json.NewEncoder(w)` 直接写 `http.ResponseWriter`；读取侧用 `json.NewDecoder(r.Body)`，配合 `More()` 循环处理 NDJSON。这既省一次内存拷贝，也让 `UseNumber`、`DisallowUnknownFields` 这些开关有地方可挂。
+遇到大响应体或上传的 JSON 流，别用 `Marshal` 攒出整个 `[]byte`，改用 `json.NewEncoder(w)` 直接写 `http.ResponseWriter`；读取侧用 `json.NewDecoder(r.Body)`，配合 `More()` 循环处理 NDJSON（换行分隔的多个 JSON 对象）。这既省一次内存拷贝，也让 `UseNumber`、`DisallowUnknownFields` 这些开关有地方可挂。
 
 <Compare title="两种组织 JSON 的方式" :panels='[{"label":"推荐：结构体加 tag","code":"type Resp struct {\n    Code int    `json:\"code\"`\n    Msg  string `json:\"msg\"`\n}\nb, err := json.Marshal(Resp{Code: 0, Msg: \"ok\"})","note":"键名由类型固定，字段改名编译期可见，omitempty 行为可控。"},{"label":"反例：map[string]any 一把梭","code":"m := map[string]any{\"code\": 0, \"msg\": \"ok\"}\nb, err := json.Marshal(m)","note":"键名靠手写易拼错，数字默认 float64，字段调整没有编译期提醒。"}]' />
 
@@ -181,6 +181,8 @@ func main() {
 如果还想把上面几条结论追到标准库定义与实现，下面给出可自己复现的推导、两条真实误解的对照，以及带逐字段解释的实验。
 
 ### 再推一层：反射、omitempty 与数字精度的实现依据
+
+> 进阶选读 · 首次学习可跳过：本段提前用到阶段三到阶段九的内容，第一次读可以先做「动手练一练」，学完对应机制再回来看。
 
 `encoding/json` 完全建立在上一讲的反射之上：`go doc encoding/json.Marshal` 的签名是 `func Marshal(v any) ([]byte, error)`，它「traverses the value v recursively」，遇到实现了 `json.Marshaler` 的值就调其 `MarshalJSON`；`go doc encoding/json.Unmarshal` 则写「If v is nil or not a pointer, Unmarshal returns an InvalidUnmarshalError」——这就是「解码必须传指针」的规范级依据：不传指针，解码器拿不到可写的目标。字段是否参与编码由反射的导出性决定（`StructField.PkgPath`），键名由 `StructTag.Get("json")` 决定；`omitempty` 的判定在 `encoding/json/encode.go` 的 `isEmptyValue` 函数里，对 `0`、`false`、空串、nil 指针/接口、空 slice/map 一律返回 true，且对结构体类型从不生效——这是「结构体零值照样输出」的原因。数字精度问题来自默认解码路径：解进 `any` / `map[string]any` 时，所有数字统一落成 `float64`（IEEE 754 双精度只有 53 位有效位），超过 2^53 的整数必然失真；`go doc encoding/json.Decoder.UseNumber` 明写「unmarshal a number into an interface{} as a Number instead of as a float64」，这是从实现到 API 的直接证据。`time.Time` 默认按 RFC3339 编码，则是它实现了 `MarshalJSON` 的结果，不是 `encoding/json` 的全局特例。
 
@@ -199,6 +201,9 @@ func main() {
 `isEmptyValue` 只对 array / map / slice / string、数值、布尔、指针 / 接口判空，结构体不在其列；指针字段正是区分「没传」与「传了零值」的正规做法。
 
 ### 可验证实验：命令、输出与逐字段解释
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 ```bash
 go doc encoding/json.Unmarshal
@@ -271,6 +276,9 @@ func main() {
 
 ### 版本差异与适用边界
 
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
+
 | 版本 | 变化 | 适用边界 |
 | --- | --- | --- |
 | Go 1.10 | 加入 `Decoder.DisallowUnknownFields` | 严格校验入参 |
@@ -282,6 +290,9 @@ func main() {
 适用边界还有一条：`DisallowUnknownFields` 只作用于 `Decoder`，`json.Unmarshal` 没有对应开关；新增字段一般向前兼容，删除字段、改键名、把数值改成字符串都是破坏性变更，需与调用方约定灰度期。
 
 ### 与 L3 底层、L10 实战的呼应
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 [第 030 讲](/core/interface-internals) 解释 `Marshal(v any)` 接收接口时的两个字布局，[第 031 讲](/core/string-internals) 讲 `string` 与 `[]byte` 转换及 UTF-8 边界；[第 057 讲](/engineering/error-design) 把编解码错误收敛成统一响应。实战里，[第 063 讲](/server/rest-api) 把本讲的字段、精度与兼容规则写成 API 契约，[第 112 讲](/projects/kv-2-network) 的协议帧编解码、[第 115 讲](/projects/micro-ecommerce) 的 DTO 设计都建立在「结构体加 tag 就是数据契约」这一条上。
 

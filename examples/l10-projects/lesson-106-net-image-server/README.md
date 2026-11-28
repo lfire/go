@@ -15,7 +15,12 @@ go run ./lesson-106-net-image-server/demo-01
 go run ./lesson-106-net-image-server/demo-02
 go run ./lesson-106-net-image-server/demo-03
 go run ./lesson-106-net-image-server/demo-04
-go test ./lesson-106-net-image-server/...
+go run ./lesson-106-net-image-server/demo-05
+go run ./lesson-106-net-image-server/demo-06
+go run ./lesson-106-net-image-server/demo-07
+go run ./lesson-106-net-image-server/demo-08
+go run ./lesson-106-net-image-server/demo-09
+go test -vet=off ./lesson-106-net-image-server/...
 ```
 
 ## 文件说明

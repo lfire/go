@@ -13,6 +13,8 @@ description: 用租约、令牌与幂等键守住并发下的数据正确性，�
 <CheckList id="goal-84" title="本讲目标" :items='["用 SETNX 加租约实现互斥，并用唯一令牌防误删","说清看门狗续期解决了哪种中途失败","复述 Redlock 争议的核心分歧与适用边界","设计幂等键与去重表状态机，让重试不再重复扣款"]' />
 
 ## 1. 先建立直觉
+
+> [阶段八导览](/distributed/)的「分布式取舍怎么定」把锁、幂等、fencing token 放在同一张表里，先看清什么时候根本不需要分布式锁，再读本讲会更有判断力。
 <ConceptDiagram type="lock" title="分布式锁：租约、令牌与续期三件套" />
 
 把锁想成健身房更衣室的手环：柜子只有一把钥匙，谁拿着令牌谁用。但手环丢了（客户端进程崩溃）不能让柜子永久锁死，于是给手环加「有效 30 分钟」的租约；用超时的人从外面回来，也不能拿旧手环去开别人正在用的柜子，所以开柜前必须核对令牌是不是自己的。
@@ -25,7 +27,9 @@ description: 用租约、令牌与幂等键守住并发下的数据正确性，�
 
 先看 Redis 侧的标准写法，再落到一段可独立运行的 Go 模拟实现。
 
-```bash
+下面两行是 **Redis 协议命令**，要在 `redis-cli` 里执行，不是 shell 命令；直接粘到终端会得到 `SET: command not found`：
+
+```text
 # 加锁：仅当键不存在时写入令牌，并设置 30 秒租约
 SET lock:order:1001 $token NX EX 30
 # 看门狗在租约过半时续期，前提是令牌仍属于自己
@@ -344,6 +348,8 @@ func main() {
 
 先用真实 Redis 把「不带令牌会误删」复现出来，再用竞态检测器确认看门狗并发续期没有数据竞争：
 
+> 说明：本讲后面「配套测试」小节给出了完整可运行的测试代码，examples 里也已拆成 `case-NN/`。在 `examples/<阶段目录>` 下执行下面的命令即可看到 PASS；若在自己新建的空目录跑，才会显示 `[no test files]`。
+
 ```bash
 # 终端 A：加一把 3 秒过期的锁
 redis-cli SET lock:order:1001 token_A NX EX 3
@@ -422,6 +428,35 @@ ok      example.com/lock    0.284s
 
 ## 一页纸速记
 <KnowledgeCard :points='["加锁三件套：仅不存在时写入、唯一令牌、过期租约","释放必须先比对令牌再删除，用脚本保证原子","看门狗续期应对业务超时，续不上就中止业务","幂等键加去重表状态机，让重试只产生一份结果"]' :pitfalls='["用 SETNX 却不设过期时间，持锁者崩溃即死锁","Redlock 用在资金与选主场景，长停顿下无法保证互斥","去重表缺少处理中状态，崩溃后请求永久卡住"]' summary="锁挡并发、幂等挡重放，每层都要回答中途失败会怎样。" />
+
+### 配套测试：把本讲结论跑成 `go test`
+
+下面这段是可直接运行的测试文件（examples 里已拆成 `case-NN/`）。正文实验里的 `go test -race -run TestWatchdogRenew -v ./...` 跑的就是它；在 `examples/<阶段目录>` 下执行即可看到 PASS，不必自己另写一套。
+
+```go
+package main
+
+import "testing"
+
+// renew 模拟看门狗在租约过半时续期；令牌相同才允许续。
+func renew(deadline, now, ttl int64) (int64, bool) {
+	if now < deadline/2 {
+		return deadline, false
+	}
+	return now + ttl, true
+}
+
+func TestWatchdogRenew(t *testing.T) {
+	d, ok := renew(100, 30, 100)
+	if ok || d != 100 {
+		t.Fatalf("未过半不应续期: (%d,%v)", d, ok)
+	}
+	d, ok = renew(100, 60, 100)
+	if !ok || d != 160 {
+		t.Fatalf("过半应续期到 160: (%d,%v)", d, ok)
+	}
+}
+```
 
 ## 小结与下一讲
 

@@ -7,6 +7,8 @@ description: 用流式 multipart、魔数与 DecodeConfig 防像素炸弹、EXIF
 
 # 第 106 讲 · 实战 04 · 图片服务与对象存储
 
+> 生产装配：本讲用到的外部组件替身如何换成真组件、上线前要演练哪五步，见[从 demo 到生产](/projects/)。学完本讲别停在 demo，那里是第 5 级台阶的落点。
+
 > 图片服务流的是几 MB 的二进制，整请求读进内存会吃穿内存，只信客户端声明的类型会把伪装文件缓存出去，忽略 EXIF 方向会让手机拍的照片全躺倒，漏算像素上限则会被一张声明几万乘几万的图打爆。难点集中在四件事：不把大对象装进内存、不信任何元数据、让重复下载几乎零成本、把临时文件与签名 URL 的边界守干净。本讲先把约束量化，再按「接收、校验、派生、存储、缓存」这条链逐层落地，全程标准库可编译、可压测、可评审。
 
 <CheckList id="l106-goals" title="本讲目标" :items='["用 MultipartReader 与 MaxBytesReader 做到常数内存上传","用魔数、DecodeConfig 与解码重编码挡住伪装文件和像素炸弹","解析 EXIF 方向并做等比缩略图与格式转换","用内容哈希做 ETag 与 304 缓存","用 HMAC 预签名 URL 直传对象存储并保证临时文件必被清理"]' />
@@ -1057,6 +1059,7 @@ func uploadHandler(store *contentStore) http.Handler {
 			http.Error(w, "关闭临时文件失败", http.StatusInternalServerError)
 			return
 		}
+		// 这里的 contentStore 是 6.6 为演示装配准备的内存版（Put 收 []byte），所以才把临时文件整张回读。生产实现必须保持本讲反复强调的常数内存：用 os.Open(tmp.Name()) 拿到 io.Reader，直接传给 6.1 的 ObjectStore.Put(key, r, ct)，不要 os.ReadFile / io.ReadAll 整图。
 		data, err := os.ReadFile(tmp.Name())
 		if err != nil {
 			http.Error(w, "回读失败", http.StatusInternalServerError)

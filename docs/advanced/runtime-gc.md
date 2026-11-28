@@ -139,7 +139,7 @@ func main() {
 }
 ```
 
-<OutputBox title="第一段程序的输出示例（数值因平台而异）" output="原 GOGC = 100\nGC 次数 = 0\n当前堆分配 = 401408\n下次触发目标 = 4194304\n分配后 GC 次数 = 45\n分配后堆 = 76218368\n新的下次目标 = 149946368" note="NextGC 随存活堆上升，是调步算法重算触发点的证据。" />
+<OutputBox title="本讲三段程序的输出示例（数值因平台而异）" output="原 GOGC = 100\nGC 次数 = 0\n当前堆分配 = 401408\n下次触发目标 = 4194304\n分配后 GC 次数 = 45\n分配后堆 = 76218368\n新的下次目标 = 149946368" note="框里按顺序列了本讲三段程序的输出，不是紧邻这一段的 stdout。NextGC 随存活堆上升，是调步算法重算触发点的证据。" />
 
 <LineByLine title="一次 GC 的关键状态迁移" code="gcStart(gcTriggerHeap)\ngcBgMarkWorker(ready)\ngcAssistAlloc(gp)\ngcMarkDone()\ngcSweep(mode)" :notes='["触发：短暂 STW，切到标记阶段并开启混合写屏障", "并发标记：后台 worker 三色遍历，与业务 goroutine 同时运行", "辅助标记：分配过快时让业务 G 分担标记，反过来抑制分配速率", "标记完成：第二次 STW，关闭写屏障、统计并进入清扫", "并发清扫：回收白色 span，按需把内存归还操作系统"]' />
 

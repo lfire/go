@@ -186,6 +186,8 @@ func main() {
 
 ### 再推一层：%w 为什么能保住根因、errors.Is 怎么走链
 
+> 进阶选读 · 首次学习可跳过：本段提前用到阶段三到阶段九的内容，第一次读可以先做「动手练一练」，学完对应机制再回来看。
+
 `error` 是值而不是异常，依据就在它的定义：`type error interface { Error() string }`——预声明接口，没有栈、没有抛出点，任何实现 `Error() string` 的类型都能当错误。Go 1.13 把错误链写进标准库：`fmt.Errorf` 遇到 `%w` 时，返回的不是普通的 `*errors.errorString`，而是 `*fmt.wrapError`，它持有 `msg string` 与 `err error` 并实现 `Unwrap() error`；`errors.Is(err, target)` 从 `err` 出发，反复调用 `Unwrap()` 走完整棵树，逐节点用 `==` 或节点自定义的 `Is(error) bool` 比较。`go doc fmt.Errorf` 明写「%w verb with an error operand → the returned error will implement an Unwrap method」，`go doc errors.Is` 明写「repeatedly calling its Unwrap() error」，这就是「`%w` 与 `errors.Is` 必须成对」的规范级依据，而不是经验。`errors.As` 同理，只是把「能否赋给目标类型」作为匹配条件，命中后把节点写进调用方给的指针。相对地 `%v` 只把 `err.Error()` 当字符串拼进格式化结果，返回的错误没有 `Unwrap`，链到此为止——`errors.Is` 退化为只比最外层一个节点。Go 1.20 起又多了 `Unwrap() []error` 这条多错误协议，`errors.Join` 生成的树由 `errors.Is` 深度优先遍历，`errors.Unwrap` 反而不认它。
 
 ### 两条真实误解：错误写法与正确写法
@@ -203,6 +205,9 @@ func main() {
 `go doc errors.Unwrap` 明确写着「Unwrap does not unwrap errors returned by Join」；多错误的树只能交给 `errors.Is` / `errors.As`。
 
 ### 可验证实验：命令、输出与逐字段解释
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 ```bash
 go doc fmt.Errorf
@@ -260,6 +265,9 @@ func main() {
 
 ### 版本差异与适用边界
 
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
+
 | 版本 | 变化 | 适用边界 |
 | --- | --- | --- |
 | Go 1.13 | 引入 `%w`、`errors.Is` / `errors.As` / `errors.Unwrap` | 之前只能比字符串或自己写包装类型 |
@@ -270,6 +278,9 @@ func main() {
 适用边界还有一条：`errors.As` 的第二个参数必须是指向目标类型的指针（如 `var pe *os.PathError; errors.As(err, &pe)`），传值会在运行时 panic；自定义错误类型若实现了 `Is(error) bool`，可以自己定义「什么算同一类错误」。
 
 ### 与 L3 底层、L10 实战的呼应
+
+> 进阶选读 · 首次学习可跳过：本段是阶段三到阶段九内容的提前露面，第一次读可以先做「动手练一练」。
+
 
 [第 030 讲](/core/interface-internals) 会说明 `error` 同样是接口，typed nil 的坑在这里一样成立——失败时返回 `(*MyError)(nil)` 会让 `err != nil` 为真；[第 057 讲](/engineering/error-design) 把本讲划清的边界落地成错误码、错误栈与统一响应。实战里，[第 112 讲](/projects/kv-2-network) 把哨兵错误映射成协议错误码而不泄露内部文案，[第 107 讲](/projects/data-log-etl) 用错误类别决定重试还是丢弃，[第 118 讲](/projects/ai-gateway) 需要把多家供应商的错误归一化成同一套可判定类型。
 

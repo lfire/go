@@ -15,6 +15,8 @@ go run ./lesson-005-concepts/demo-01
 go run ./lesson-005-concepts/demo-02
 go run ./lesson-005-concepts/demo-03
 go run ./lesson-005-concepts/demo-04
+go run ./lesson-005-concepts/demo-05
+go run ./lesson-005-concepts/demo-06
 ```
 
 ## 文件说明

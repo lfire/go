@@ -5,7 +5,9 @@ import (
 	"testing"
 )
 
-// 真实项目里 unitFactor 在 convert.go；这里放进同一段，方便整段直接运行
+// 真实项目里 unitFactor 在 convert.go；这里放进同一段，方便整段直接运行。
+// 注意：这段测试自带一份 unitFactor 定义，别和 §2 的 convert.go 同时放一个目录，
+// 否则会报 unitFactor redeclared；单独建个目录跑这段即可。
 func unitFactor(unit string) (float64, error) {
 	if unit == "km" {
 		return 1000, nil

@@ -7,6 +7,8 @@ description: 把单机持久化 KV 演进成分布式存储：一致性哈希分
 
 # 第 114 讲 · 实战 12 · KV 贯穿线 ④ 分片、复制与 Raft
 
+> 生产装配：本讲用到的外部组件替身如何换成真组件、上线前要演练哪五步，见[从 demo 到生产](/projects/)。学完本讲别停在 demo，那里是第 5 级台阶的落点。
+
 > 三讲走下来，我们已经有了一份稳定契约和三种实现：内存、TCP 客户端、带 WAL 的持久化版。第 113 讲那版能落盘、能崩溃恢复、能用 32 把分片锁扛并发，但它仍然是**一台机器**：机器宕机服务就停，容量顶死在这一台的内存与磁盘上，写吞吐被单条 WAL 流的写串行锁卡死。有人会说「把 WAL 拆到多台机器不就行了」——问题恰恰在这里：同一份数据一旦有三份拷贝，**谁说了算**？网络分区时两边都认为自己是主，就会各写各的，恢复后谁覆盖谁？这一讲做最后一次跃迁，用**分片**把数据摊到多台机器解决容量，用**副本**解决单点，用 **Raft** 让多个副本对同一串写命令达成一致。先把可度量的约束摆上桌：副本数 3、写多数派 W 为 2、读票数 R 为 2、默认单 key 线性一致、机器宕机 RTO 不超过 30 秒、已提交写 RPO 为 0、目标 30 分片承载 150 GiB。这是第 111 讲那块「窄腰」能承载的最大一次变化，而 `Apply(Command)` 依然一个字不改——第五次换实现，调用方零改动。
 
 ## 0. 项目定位与真实场景
@@ -1659,7 +1661,7 @@ go tool pprof -http=:8080 cpu.prof
 
 <Callout type="idea" title="配套示例工程">
 
-本讲的全部示例代码已整理为可运行工程：[`examples/l10-projects/lesson-114-kv-4-distributed`](https://github.com/lfire/go/tree/main/examples/l10-projects/lesson-114-kv-4-distributed)。clone 仓库后进入 `examples/l10-projects`，按该目录 `README.md` 里的命令 `go run` / `go test` 即可逐段验证。章节内的代码与讲解仍按教学需要完整保留，这里提供的是工程化、可直接运行的版本。
+本讲的全部示例代码已整理为可运行工程：[`examples/l10-projects/lesson-114-kv-4-distributed`](https://github.com/lfire/go/tree/main/examples/l10-projects/lesson-114-kv-4-distributed)。clone 仓库后进入 `examples/l10-projects`，按该目录 `README.md` 里的 `go test -vet=off ./lesson-114-kv-4-distributed/...` 即可逐段验证（本讲是库代码，没有独立可运行的 demo，因此 README 只列 `go test`）。章节内的代码与讲解仍按教学需要完整保留，这里提供的是工程化、可直接运行的版本。
 
 </Callout>
 

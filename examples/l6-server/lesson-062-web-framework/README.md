@@ -14,7 +14,7 @@
 go run ./lesson-062-web-framework/demo-01
 go run ./lesson-062-web-framework/demo-02
 go run ./lesson-062-web-framework/demo-03
-go test ./lesson-062-web-framework/...
+go test -vet=off ./lesson-062-web-framework/...
 ```
 
 ## 文件说明

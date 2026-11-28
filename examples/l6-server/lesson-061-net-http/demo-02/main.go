@@ -30,7 +30,9 @@ func main() {
 	// Go 1.22 起模式串支持 "METHOD /path/{wildcard}"，方法不匹配自动返回 405。
 	mux.Handle("GET /hello/{name}", greeting{prefix: "你好"})
 	mux.HandleFunc("GET /health", health)
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	// 兜底也要写上方法：不带方法的 "/" 会匹配任意方法，把 POST /hello/gopher
+	// 一起吃掉、只回 404，就看不到 405 与 Allow 头了。
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	})
 

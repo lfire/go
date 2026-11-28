@@ -15,7 +15,12 @@ go run ./lesson-110-concurrent-scheduler/demo-01
 go run ./lesson-110-concurrent-scheduler/demo-02
 go run ./lesson-110-concurrent-scheduler/demo-03
 go run ./lesson-110-concurrent-scheduler/demo-04
-go test ./lesson-110-concurrent-scheduler/...
+go run ./lesson-110-concurrent-scheduler/demo-05
+go run ./lesson-110-concurrent-scheduler/demo-06
+go run ./lesson-110-concurrent-scheduler/demo-07
+go run ./lesson-110-concurrent-scheduler/demo-08
+go run ./lesson-110-concurrent-scheduler/demo-09
+go test -vet=off ./lesson-110-concurrent-scheduler/...
 ```
 
 ## 文件说明

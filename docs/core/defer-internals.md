@@ -7,6 +7,8 @@ description: 从堆分配、栈分配到开放编码，讲清 defer 变快的原
 
 # 第 034 讲 · defer 实现与 open-coded 优化
 
+> 进入本阶段前：先读[阶段导览](/core/)的「读 runtime 源码前的预备课」——本讲的异常路径推演依赖源码符号，读不动时回看这节的四步法，别硬钻行号。
+
 > 很多人听说「defer 有开销」便在热路径里一律不用，也有人以为 Go 1.14 之后 defer 完全免费。真相取决于编译器能不能把它展开。这一讲沿 `_defer` 结构的三代实现往下走，用 `-gcflags=-m` 与 `go tool objdump` 亲眼确认你的 defer 落在哪一档。
 
 ## 这一讲你会得到什么
@@ -62,6 +64,8 @@ func main() {
 
 ## 3. 深入一步
 
+> 读本讲源码段（30 秒）：`$(go env GOROOT)` 就是 Go 自己的源码目录；你的版本或 CPU 架构与正文基线不同时，行号、汇编指令和内联预算数字都会变，**以函数名、结构体名、字段名对照**才算数。按「找结构体定义 → 找改它的函数 → 看谁调用 → 用 `-gcflags=-m` / `GODEBUG` 验证一个可观察结论」四步读，不必逐行啃完文件；完整方法见[阶段三导览](/core/)。
+
 判断依据在编译器源码：`cmd/compile/internal/ssagen` 用 `maxOpenDefers = 8` 限制 deferBits 的位数，`cmd/compile/internal/walk` 决定能否展开。要同时满足：defer 数量不超过 8、defer 不在循环里、每个返回点展开清理代码的成本不超预算、函数不含 `recover` 的直接调用、没有让目标无法静态确定的复杂写法。任一不满足就退回栈上 `_defer`，再不行退回堆上分配。
 
 下面的两种写法都会退化：
@@ -107,7 +111,7 @@ func main() {
 
 deferBits 取 8 位而非更宽，是编译器在「展开成本」与「覆盖率」之间做的取舍：位图越宽，每个返回点要判断的位越多、生成的清理代码越长，反而抵消收益。真实代码里绝大多数函数的 defer 不超过 8 条，超出时让整函数退回通用路径，比维护一套超长位图更简单可靠。
 
-关键字段可对照 `runtime/runtime2.go` 的 `_defer`：`heap`、`openDefer`、`sp`、`pc`、`fn`、`link`；非开放编码时由 `runtime/panic.go` 的 `deferreturn` 与 `runOpenDeferFrame` 执行。注意 panic、runtime.Goexit 等异常路径即便已开放编码，也会临时把展开的 defer 还原成栈上 `_defer` 再执行，正确性不受影响。
+关键字段可对照 `runtime/runtime2.go` 的 `_defer`：`heap`、`openDefer`、`sp`、`pc`、`fn`、`link`；非开放编码时由 `runtime/panic.go` 的 `deferreturn` 与 `runOpenDeferFrame` 执行。注意 panic、runtime.Goexit 等异常路径在更早期版本里会把展开的 defer 临时还原成栈上 `_defer` 再执行；Go 1.23 起的实际做法不同，见本讲后面「异常路径的真相」一节的纠正。
 
 <Term word="开放编码" text="open-coded defer，编译器把清理调用直接内联到各返回点，用 deferBits 位图记录待执行项，免去运行时注册。" />
 <Term word="deferBits" text="开放编码专用的 8 位掩码，每一位对应一个 defer；返回时按位判断是否执行对应清理。" />
@@ -115,6 +119,8 @@ deferBits 取 8 位而非更宽，是编译器在「展开成本」与「覆盖�
 <Callout type="warn" title="易错点" text="别把「Go 1.14 之后 defer 免费」当普遍结论：循环里的 defer 仍会逐次分配，而且攒到函数返回才执行，循环次数多时既慢又占内存。热路径里应把 defer 移到外层函数，或显式调用清理。" />
 
 ### 深入一步：_defer 源码字段、实验与生产观测
+
+<Callout type="note" title="进阶选读 · 首次学习可跳过" text="本段沿运行时/编译器源码做推导，属于加深理解的可选层。第一次学建议先掌握本讲主线与可运行结论，遇到尚未讲过的源码术语不必停下，学完对应讲次再回看，不影响后续理解。" />
 
 以下路径与常量以 Go 1.21~1.23 为准，跨版本前先对照本机源码。运行时记录定义在 `runtime/runtime2.go` 的 `_defer`，字段有 `heap`（是否堆分配）、`openDefer`（是否开放编码）、`sp` 与 `pc`（调用者栈指针与程序计数器）、`fn`（待执行函数）、`link`（指向下一条），以及 `framepc`、`varp`；每个 g 用 `_defer` 字段挂链表表头，注册时头插、返回时从头取，天然形成 LIFO。开放编码根本不造这条记录，改由编译器在 `cmd/compile/internal/ssagen` 维护 `openDeferInfo` 与一个 `uint8` 的 deferBits，位数由 `maxOpenDefers = 8` 限定；能否展开的判断落在 `cmd/compile/internal/walk` 的 `walkDefer`。异常路径由 `runtime/panic.go` 的 `deferreturn`、`runOpenDeferFrame` 与 `freedefer` 兜底，panic 或 Goexit 时会把已展开的 defer 临时还原成栈上记录再执行，语义因此不受优化影响。
 
@@ -375,7 +381,7 @@ func main() { f() }
 | defer 的参数在执行时才求值 | 注册时求值；`defer fmt.Println(i)` 打印的是注册那一刻的 i | 循环里 defer 打印计数的程序 |
 | `runtime.Goexit` 不会执行 defer | 会执行该 goroutine 的 defer 链，只有 `os.Exit` 不会 | `runtime.Goexit` 的文档与 defer 链路径 |
 
-边界要点：三代实现的版本线是 Go 1.13 栈分配、Go 1.14 开放编码；`panic`、`runtime.Goexit`、`recover` 路径会把已展开的 defer 临时还原成栈上 `_defer` 再执行，语义不受优化影响；**`os.Exit` 不执行任何 defer**，是最容易忽略的例外；命名返回值下 defer 可悄悄改返回值（第 021 讲）；循环内 defer 把释放整体推迟到函数末；`-gcflags=-m` 与 `objdump` 措辞随版本变化，反汇编的 grep 结果还依赖内联决策；多 goroutine 各自持有独立 `_defer` 链，互不影响。
+边界要点：三代实现的版本线是 Go 1.13 栈分配、Go 1.14 开放编码；`panic`、`runtime.Goexit`、`recover` 路径在早期版本会把已展开的 defer 临时还原成栈上 `_defer`；Go 1.23 起改为直接读栈帧的 `deferBits` 与 `slots`（见「异常路径的真相」），语义不受优化影响；**`os.Exit` 不执行任何 defer**，是最容易忽略的例外；命名返回值下 defer 可悄悄改返回值（第 021 讲）；循环内 defer 把释放整体推迟到函数末；`-gcflags=-m` 与 `objdump` 措辞随版本变化，反汇编的 grep 结果还依赖内联决策；多 goroutine 各自持有独立 `_defer` 链，互不影响。
 
 前后联系：第 021 讲（defer/panic/recover）给语义，本讲给实现；第 098 讲（编译器源码：SSA、逃逸与内联）会精读 `cmd/compile/internal/walk` 的 `walkDefer` 与 `cmd/compile/internal/ssagen` 的 `openDeferInfo`/`maxOpenDefers`，看开放编码与内联预算如何共同决定是否展开，第 100 讲（极致性能优化）把「别在循环里 defer」列为热路径规则。
 
@@ -484,7 +490,7 @@ go test -bench='OpenCoded|LoopDefer' -benchmem -run=^$ ./...
 
 ## 一页纸速记
 
-<KnowledgeCard :points='["三代实现：堆 _defer 链表、栈 _defer、开放编码直接内联","开放编码用 8 位 deferBits 记录待执行项，正常路径近乎零成本","适用条件：不超过 8 条、不在循环、无 recover 直接调用、展开成本达标","异常路径 panic 与 Goexit 会还原成栈上 _defer 执行，语义不变"]' :pitfalls='["在 for 循环里 defer，既退化又延迟到函数末才执行","不测就凭旧经验删掉 defer，牺牲可读性换几纳秒"]' summary="defer 快不快由编译器能否静态展开决定，用 -gcflags=-m 与 objdump 验证而非猜测。" />
+<KnowledgeCard :points='["三代实现：堆 _defer 链表、栈 _defer、开放编码直接内联","开放编码用 8 位 deferBits 记录待执行项，正常路径近乎零成本","适用条件：不超过 8 条、不在循环、无 recover 直接调用、展开成本达标","异常路径 Go 1.23 起直接读栈帧的 deferBits 与 slots，不再临时造 _defer"]' :pitfalls='["在 for 循环里 defer，既退化又延迟到函数末才执行","不测就凭旧经验删掉 defer，牺牲可读性换几纳秒"]' summary="defer 快不快由编译器能否静态展开决定，用 -gcflags=-m 与 objdump 验证而非猜测。" />
 
 ## 小结与下一讲
 
@@ -492,4 +498,6 @@ go test -bench='OpenCoded|LoopDefer' -benchmem -run=^$ ./...
 - 适用条件的核心是编译期可确定：条数不超 8、不在循环、无 recover 干扰。
 - 先测再优化，日常代码应优先保留 defer 的清晰度。
 
-看清了函数返回前的事，再往前一步就是 main 之前。[下一讲：程序启动、init 顺序与包初始化](/core/startup)
+看清了函数返回前的事，再往前一步就是 main 之前。
+
+[下一讲：程序启动、init 顺序与包初始化](/core/startup)

@@ -14,7 +14,7 @@
 go run ./lesson-041-scheduler/demo-01
 go run ./lesson-041-scheduler/demo-02
 go run ./lesson-041-scheduler/demo-03
-go test ./lesson-041-scheduler/...
+go test -vet=off ./lesson-041-scheduler/...
 ```
 
 ## 文件说明

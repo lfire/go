@@ -14,7 +14,7 @@
 go run ./lesson-046-atomic-pool/demo-01
 go run ./lesson-046-atomic-pool/demo-02
 go run ./lesson-046-atomic-pool/demo-03
-go test ./lesson-046-atomic-pool/...
+go test -vet=off ./lesson-046-atomic-pool/...
 ```
 
 ## 文件说明

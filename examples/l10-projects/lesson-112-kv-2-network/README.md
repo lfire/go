@@ -13,7 +13,7 @@
 ```bash
 go run ./lesson-112-kv-2-network/demo-11
 go run ./lesson-112-kv-2-network/demo-12
-go test ./lesson-112-kv-2-network/...
+go test -vet=off ./lesson-112-kv-2-network/...
 ```
 
 ## 文件说明

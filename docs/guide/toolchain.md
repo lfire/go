@@ -7,6 +7,8 @@ description: 掌握日常开发最常用的命令与排查手段，让工具替�
 
 # 第 004 讲 · 工具链全景：build / test / fmt / vet / mod
 
+> 零基础提示：本讲会继续用函数调用、`if err != nil`、`for` 和 `:=`。若还没读[导学首页](/guide/)的「读前 12 讲前：先认识四个一定会撞到的写法」，先花两分钟补上，读代码会顺很多。
+
 > 很多语言生态里，格式化、静态检查、依赖管理要靠一堆第三方工具拼起来，每个项目配法还不一样。Go 把这些全部做成了官方命令，装好工具链就有一套统一流水线。这一讲不要求背参数，重点是建立一张"什么时候该跑哪条命令"的地图：写代码时靠 `gofmt`，提交前靠 `vet` 与 `test`，依赖乱了靠 `go mod tidy`，重复代码靠 `go generate`，交付靠 `go build` 与交叉编译。
 
 ## 这一讲你会得到什么
@@ -31,13 +33,15 @@ description: 掌握日常开发最常用的命令与排查手段，让工具替�
 
 ### 三个能立刻跑的小实验
 
+> 动手前：下面这些命令默认你已经按本讲 §2 建好工程或源码文件。第一次读可以先看结论，等把代码敲进文件后再回来亲手跑一遍；此刻直接执行若报「找不到文件」，属正常现象，不是环境坏了。
+
 ```bash
 gofmt -l .
 ```
 
 <OutputBox title="实验一：只列名字、不改文件" output="main.go" />
 
-`-l` 有输出就说明还有文件没按官方风格排版，此时才需要 `gofmt -w` 去改。逐项看：`-l` 是 list，只打印文件名；输出为空表示全部合格；这正是把风格检查放进 CI 而不担心它悄悄改代码的原因。相对地，`gofmt -d main.go` 会把差异以 diff 形式打出来，适合先看清要改什么。
+输出为空说明当前目录的文件已经符合官方排版——这同样是实验成功；上面框里给出的 `main.go` 是「有文件不合格」时的样子。想亲手看到文件名，可以把某行缩进改成空格再跑一次 `gofmt -l .`，此时才需要 `gofmt -w` 去改。逐项看：`-l` 是 list，只打印文件名；输出为空表示全部合格；这正是把风格检查放进 CI 而不担心它悄悄改代码的原因。相对地，`gofmt -d main.go` 会把差异以 diff 形式打出来，适合先看清要改什么。
 
 下面这段能编译、`gofmt` 也检查不出问题，但格式符和实参类型对不上——正好用来验证 `go vet` 抓的是哪一类问题：
 
@@ -56,7 +60,7 @@ func main() {
 go vet ./...
 ```
 
-<OutputBox title="实验二：编译能过、运行会出错的可疑写法" output="./main.go:7:2: fmt.Printf format %d has arg name of wrong type string" />
+<OutputBox title="实验二：编译能过、运行会出错的可疑写法（行列号随保存的排版而变）" output="main.go:7:24: fmt.Printf format %d has arg name of wrong type string" />
 
 这条输出分三段读：`./main.go:7:2` 是位置，`%d` 是期望整数的格式符，`wrong type string` 说明实际传进来的是字符串。程序确实能编译、能运行，只会打印出类似"编号是 %!d(string=Gopher)"的怪东西；`go vet` 在提交前就把这类漏网之鱼捞出来。把 `%d` 改成 `%s` 再跑一次 `go vet ./...`，输出为空即通过，一正一反刚好把"静态检查"的边界验证清楚。
 
@@ -66,7 +70,7 @@ go tool dist list | head -n 5
 
 <OutputBox title="实验三：查交叉编译的目标清单（节选，Unix 下）" output="aix/ppc64\nandroid/386\nandroid/amd64\ndarwin/amd64\ndarwin/arm64" />
 
-每行是 `GOOS/GOARCH` 的一个受支持组合，写构建脚本前查一眼比凭记忆可靠。`head` 是 Unix 管道命令，Windows 下没有，可以改成 `go tool dist list` 直接看全量再手动挑——这本身就提示了一个平台差异：命令行的写法并不跨平台，而 Go 源码与构建结果是跨平台的。
+每行是 `GOOS/GOARCH` 的一个受支持组合，写构建脚本前查一眼比凭记忆可靠。框里是节选示意：前五行具体是哪些组合会随 Go 版本变化，你机器上看到的不必和它逐行相同，认准 `系统/架构` 这个格式即可。`head` 是 Unix 管道命令，Windows 下没有，可以改成 `go tool dist list` 直接看全量再手动挑——这本身就提示了一个平台差异：命令行的写法并不跨平台，而 Go 源码与构建结果是跨平台的。
 
 ### 这些命令会在后面哪些讲反复出现
 
@@ -108,7 +112,13 @@ func main() {
 
 <OutputBox title="运行结果" output="合计： 42" />
 
-`goimports` 是 gofmt 的超集，额外帮你补上漏写的 import、删掉多写的 import。它不在官方工具链里，需要单独安装，但编辑器插件通常已内置。
+`goimports` 是 gofmt 的超集，额外帮你补上漏写的 import、删掉多写的 import。它不在官方工具链里，需要单独安装，但编辑器插件通常已内置：
+
+```bash
+go install golang.org/x/tools/cmd/goimports@latest
+```
+
+装出来的可执行文件在 `$(go env GOPATH)/bin`；若执行 `goimports` 提示 `command not found`，把这个目录加进 PATH。
 
 第二段代码留一个纯粹的小函数，正好用来说明 `go test` 与 `go vet` 各看什么：
 

@@ -15,6 +15,9 @@ go run ./lesson-019-interfaces/demo-01
 go run ./lesson-019-interfaces/demo-02
 go run ./lesson-019-interfaces/demo-03
 go run ./lesson-019-interfaces/demo-04
+go run ./lesson-019-interfaces/demo-05
+go run ./lesson-019-interfaces/demo-06
+go run ./lesson-019-interfaces/demo-07
 ```
 
 ## 文件说明

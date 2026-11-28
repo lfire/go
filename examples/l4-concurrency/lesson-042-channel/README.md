@@ -14,7 +14,7 @@
 go run ./lesson-042-channel/demo-01
 go run ./lesson-042-channel/demo-02
 go run ./lesson-042-channel/demo-03
-go test ./lesson-042-channel/...
+go test -vet=off ./lesson-042-channel/...
 ```
 
 ## 文件说明

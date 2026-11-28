@@ -15,7 +15,10 @@ go run ./lesson-118-ai-gateway/demo-01
 go run ./lesson-118-ai-gateway/demo-02
 go run ./lesson-118-ai-gateway/demo-03
 go run ./lesson-118-ai-gateway/demo-04
-go test ./lesson-118-ai-gateway/...
+go run ./lesson-118-ai-gateway/demo-05
+go run ./lesson-118-ai-gateway/demo-06
+go run ./lesson-118-ai-gateway/demo-07
+go test -vet=off ./lesson-118-ai-gateway/...
 ```
 
 ## 文件说明

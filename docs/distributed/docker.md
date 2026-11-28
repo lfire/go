@@ -130,8 +130,9 @@ ENTRYPOINT ["/app"]
 # 固定版本 tag 与注入参数，保证同一份代码构建结果可复现
 docker build --build-arg VERSION=v1.2.3 --build-arg COMMIT=abc1234 -t myservice:v1.2.3 .
 # 在构建阶段确认是静态二进制（没有动态链接依赖）
-file /out/app
-ldd /out/app || echo "静态链接，无动态依赖"
+# /out/app 是 builder 阶段的镜像内路径，宿主机上不存在，直接 file/ldd 会报 No such file。
+# 想检查静态链接，把产物从镜像里拷出来再执行，或在 builder 镜像内跑：
+#   docker run --rm golang:1.22-alpine sh -c 'CGO_ENABLED=0 go build -o /out/app ./... && file /out/app'
 ```
 
 还可以用 `.dockerignore` 把不该进构建上下文的内容挡在门外，避免无关文件让 `COPY . .` 那一层缓存反复失效：
@@ -244,11 +245,21 @@ func main() {
 把第 2 节的 Dockerfile 真正构建一次，并用 `file`、`ldd`、`docker history` 验证静态链接、层缓存与体积：
 
 ```bash
+# 动手前：本讲 Dockerfile 里的 `./cmd/server` 是生产工程示意，examples 里没有这个目录。
+# 没有 Docker daemon 时，先用等价 demo 验证「CGO_ENABLED=0 产出静态二进制」这一结论：
+#   go run ./lesson-090-docker/demo-03   ← 验证 CGO_ENABLED 的那一段
+# 想真跑 docker build，请把上面 Dockerfile 里的 `./cmd/server` 换成你自己的 main 包路径，
+# 并把 go.mod、源码与 Dockerfile 放在同一目录；构建产物只在镜像内，宿主机上找不到 /out/app。
 docker build --build-arg VERSION=v1.2.3 --build-arg COMMIT=abc1234 -t myservice:v1.2.3 .
 # 第二遍构建：观察依赖层是否命中缓存
 docker build -t myservice:v1.2.3 . 2>&1 | grep -E 'CACHED|go mod download'
-file /out/app
-ldd /out/app || echo "静态链接，无动态依赖"
+# /out/app 是 builder 阶段路径，最终镜像里是 /app；宿主机上两者都不存在。
+# 用临时容器把产物拷出来，再在宿主机检查是否静态链接：
+CID=$(docker create myservice:v1.2.3)
+docker cp "$CID":/app ./app-from-image
+file ./app-from-image
+ldd ./app-from-image || echo "静态链接，无动态依赖"
+docker rm "$CID" >/dev/null
 docker images myservice:v1.2.3
 docker history myservice:v1.2.3
 ```
@@ -257,9 +268,9 @@ docker history myservice:v1.2.3
 $ docker build -t myservice:v1.2.3 . 2>&1 | grep -E 'CACHED|go mod download'
  => CACHED [builder 2/6] RUN go mod download
  => CACHED [builder 3/6] COPY go.mod go.sum ./
-$ file /out/app
-/out/app: ELF 64-bit LSB executable, x86-64, statically linked, Go BuildID=..., not stripped
-$ ldd /out/app
+$ file ./app-from-image
+./app-from-image: ELF 64-bit LSB executable, x86-64, statically linked, Go BuildID=..., not stripped
+$ ldd ./app-from-image
         not a dynamic executable
 $ docker images myservice:v1.2.3
 REPOSITORY   TAG       IMAGE ID       CREATED        SIZE

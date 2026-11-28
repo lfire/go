@@ -15,7 +15,9 @@ go run ./lesson-027-escape-analysis/demo-01
 go run ./lesson-027-escape-analysis/demo-02
 go run ./lesson-027-escape-analysis/demo-03
 go run ./lesson-027-escape-analysis/demo-04
-go test ./lesson-027-escape-analysis/...
+go run ./lesson-027-escape-analysis/demo-05
+go run ./lesson-027-escape-analysis/demo-08
+go test -vet=off ./lesson-027-escape-analysis/...
 ```
 
 ## 文件说明

@@ -13,6 +13,9 @@ description: 用 Context 统一叫停并发任务，掌握取消传播、超时�
 <CheckList id="lesson-47" title="本讲目标" :items='["读懂 Context 四方法与三类取消原因","用 WithCancel、WithTimeout、WithDeadline 派生","理解取消沿父到子单向广播","克制使用 context.Value，掌握服务端标准用法"]' />
 
 ## 1. 先建立直觉
+
+> 本阶段的选择口诀（先记住这四行，每讲展开一条）：传递数据／所有权 → channel；保护共享状态 → `Mutex`（单个数值用 atomic）；广播结束 → `close(done)` 或 context；等待一批任务 → `WaitGroup` + context。判断顺序是「先问能不能不共享 → 再看共享的是什么 → 最后用 `-race` 证明」，完整决策表见[阶段四导览](/concurrency/)。
+
 把 context 想成「总电闸 + 工作票」：总闸一拉所有分区断电，某分区跳闸却不影响总闸。票上写「几点收场」（Deadline）与少量跨部门编号（Value）。两条纪律：只管「何时停」，不写「唱哪首歌」的业务参数；每层都要把闸拉到底（调 cancel）。
 
 <ConceptDiagram type="context-tree" title="context 取消树" caption="父被取消时，子与孙的 Done 同时关闭；反向不传播" />
@@ -264,7 +267,7 @@ go vet ./...                             # 补全 defer cancel 后 lostcancel �
 </Callout>
 
 ## 动手练一练
-<Exercise title="给下游调用加上超时" task="基于 parent 派生 50ms 超时的 context，defer 释放 cancel，并用 NewRequestWithContext 把 ctx 绑定到一次请求。" :hints='["用 context.WithTimeout 并 defer cancel()","标准库提供 http.NewRequestWithContext","ctx 绑定进请求后超时或断开都能取消"]' solution="ctx, cancel := context.WithTimeout(parent, 50*time.Millisecond)\ndefer cancel()\nreq, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)\nif err != nil {\n    return err\n}\nresp, err := http.DefaultClient.Do(req)\nif err != nil {\n    return err\n}\ndefer resp.Body.Close()\nreturn nil" explain="WithTimeout 给下游独立预算，defer cancel 保证提前返回也释放计时器；ctx 绑进请求后超时或断开，底层传输立刻中止。" />
+<Exercise title="给下游调用加上超时" task="基于 parent 派生 50ms 超时的 context，defer 释放 cancel；用一个 goroutine 模拟下游调用、把结果送进 channel，主流程用 select 同时监听结果与 ctx.Done()。" :hints='["用 context.WithTimeout(parent, 50*time.Millisecond) 并 defer cancel()","下游结果用带缓冲 channel 送回，避免 goroutine 泄漏","select 里同时写 case res := <-ch 与 case <-ctx.Done()"]' solution="parent := context.Background()\ncallDownstream := func(ctx context.Context) string {\n    select {\n    case <-time.After(10 * time.Millisecond):\n        return &quot;ok&quot;\n    case <-ctx.Done():\n        return &quot;canceled&quot;\n    }\n}\nctx, cancel := context.WithTimeout(parent, 50*time.Millisecond)\ndefer cancel()\nch := make(chan string, 1)\ngo func() { ch <- callDownstream(ctx) }()\nselect {\ncase res := <-ch:\n    fmt.Println(res)\ncase <-ctx.Done():\n    fmt.Println(&quot;超时：&quot;, ctx.Err())\n}" explain="本讲主线是「派生取消 + select 监听 Done」，不需要提前用尚未讲的 HTTP API；带缓冲 channel 保证超时后那个 goroutine 仍能退出，不会泄漏。" />
 
 ## 随堂检测
 <Quiz no="047-1" q="关于 context.Value，下面哪种用法是推荐的？" :options='["把可选参数都塞进 Value 简化签名","存放请求作用域 trace id，用自定义非导出类型做 key","用 string 做 key 方便各包共享","把数据库连接放进 Value 复用"]' answer="1" explain="Value 只承载跨切面元数据，key 用非导出自定义类型避免冲突，取值判 ok；业务参数走函数签名。" />

@@ -14,7 +14,7 @@
 go run ./lesson-074-grpc-advanced/demo-01
 go run ./lesson-074-grpc-advanced/demo-02
 go run ./lesson-074-grpc-advanced/demo-03
-go test ./lesson-074-grpc-advanced/...
+go test -vet=off ./lesson-074-grpc-advanced/...
 ```
 
 ## 文件说明

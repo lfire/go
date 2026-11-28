@@ -15,7 +15,10 @@ go run ./lesson-028-slice-internals/demo-01
 go run ./lesson-028-slice-internals/demo-02
 go run ./lesson-028-slice-internals/demo-03
 go run ./lesson-028-slice-internals/demo-04
-go test ./lesson-028-slice-internals/...
+go run ./lesson-028-slice-internals/demo-05
+go run ./lesson-028-slice-internals/demo-06
+go run ./lesson-028-slice-internals/demo-07
+go test -vet=off ./lesson-028-slice-internals/...
 ```
 
 ## 文件说明

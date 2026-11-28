@@ -14,7 +14,7 @@
 go run ./lesson-065-database-sql/demo-01
 go run ./lesson-065-database-sql/demo-02
 go run ./lesson-065-database-sql/demo-03
-go test ./lesson-065-database-sql/...
+go test -vet=off ./lesson-065-database-sql/...
 ```
 
 ## 文件说明

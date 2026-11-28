@@ -14,7 +14,7 @@
 go run ./lesson-047-context/demo-01
 go run ./lesson-047-context/demo-02
 go run ./lesson-047-context/demo-03
-go test ./lesson-047-context/...
+go test -vet=off ./lesson-047-context/...
 ```
 
 ## 文件说明

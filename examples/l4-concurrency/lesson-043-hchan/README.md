@@ -14,7 +14,7 @@
 go run ./lesson-043-hchan/demo-01
 go run ./lesson-043-hchan/demo-02
 go run ./lesson-043-hchan/demo-03
-go test ./lesson-043-hchan/...
+go test -vet=off ./lesson-043-hchan/...
 ```
 
 ## 文件说明

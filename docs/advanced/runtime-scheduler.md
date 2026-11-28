@@ -204,11 +204,13 @@ SCHED 1000ms: gomaxprocs=8 idleprocs=2 threads=10 spinningthreads=1 idlethreads=
 | `go tool trace` | 微秒级 G 让出、P 占用与因锁或系统调用阻塞的时间线 | 采集窗口之外的行为；也不能量化「换个算法能快多少」 |
 | `GODEBUG=asyncpreemptoff=1` | 关掉异步抢占后紧循环能否卡住 main，用作机制对照 | 不能代表线上真实配置，也不会触发生产问题，仅本地实验用 |
 
-一句话记边界：`schedtrace` 证明「队列有没有积压」，`trace` 证明「某个 G 为什么等了这么久」，两者都不证明「服务该调 GOMAXPROCS 了」——那个结论要靠压测的 QPS 与 p99。
+一句话记边界：`schedtrace` 证明「队列有没有积压」，`trace` 证明「某个 G 为什么等了这么久」，两者都不证明「服务该调 GOMAXPROCS 了」——那个结论要靠压测的 QPS 与 p99（99 分位尾延迟）。
 
 ### 用 go tool trace 看微秒级调度延迟
 
 `schedtrace` 是秒级快照，遇到「CPU 没跑满但 p99 偶发尖刺」就要换 `runtime/trace`。先用基准测试触发一段并发负载，再开浏览器看时间轴：
+
+> 说明：本讲后面「配套基准」小节给出了完整可运行的 benchmark，examples 里也已拆成 `case-NN/`。在 `examples/<阶段目录>` 下执行下面的命令即可产出 trace / mutexprofile 文件；在自己新建的空目录跑会显示 `[no test files]`。
 
 ```bash
 go test -run='^$' -bench=BenchmarkBusy -trace=trace.out -benchtime=200x
@@ -290,6 +292,40 @@ GODEBUG=schedtrace=1000,scheddetail=1 ./myserver 2> sched.log
 
 ## 一页纸速记
 <KnowledgeCard :points='["schedule 从 top 标签重新挑 G", "取 G 顺序：本地、全局、窃取", "p.runq 容量 256，超出溢出全局队列"]' :pitfalls='["GOMAXPROCS 远大于核数：只增切换开销", "死记默认 P 数：版本规则不同", "以为 sysmon 会帮忙取 G"]' summary="调度器只回答两件事：怎么最快拿到下一个 G，怎么不让任何 G 饿死。" />
+
+### 配套基准：把命令跑出真实的 profile
+
+下面这段是可直接运行的基准文件（examples 里已拆成 `case-NN/`）。正文实验里的 `go test -run='^$' -bench=BenchmarkBusy ...` 跑的就是它；在 `examples/<阶段目录>` 下执行即可产出 trace / mutexprofile，不必自己另写一套。
+
+```go
+package main
+
+import (
+	"sync/atomic"
+	"testing"
+)
+
+var sink int64
+
+func busy(n int) int {
+	s := 0
+	for i := 0; i < n; i++ {
+		s += i % 7
+	}
+	return s
+}
+
+// BenchmarkBusy 制造并发负载，供 go tool trace 观察 G 的调度与等待。
+func BenchmarkBusy(b *testing.B) {
+	b.RunParallel(func(pb *testing.PB) {
+		local := 0
+		for pb.Next() {
+			local += busy(64)
+		}
+		atomic.AddInt64(&sink, int64(local))
+	})
+}
+```
 
 ## 小结与下一讲
 1. schedule 是死循环，findRunnable 按「本地、全局、netpoll、窃取」的代价从低到高找 G。

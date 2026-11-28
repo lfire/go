@@ -15,6 +15,9 @@ go run ./lesson-032-allocator/demo-01
 go run ./lesson-032-allocator/demo-02
 go run ./lesson-032-allocator/demo-03
 go run ./lesson-032-allocator/demo-04
+go run ./lesson-032-allocator/demo-05
+go run ./lesson-032-allocator/demo-06
+go run ./lesson-032-allocator/demo-07
 ```
 
 ## 文件说明

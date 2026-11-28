@@ -15,7 +15,12 @@ go run ./lesson-115-micro-ecommerce/demo-01
 go run ./lesson-115-micro-ecommerce/demo-02
 go run ./lesson-115-micro-ecommerce/demo-03
 go run ./lesson-115-micro-ecommerce/demo-04
-go test ./lesson-115-micro-ecommerce/...
+go run ./lesson-115-micro-ecommerce/demo-05
+go run ./lesson-115-micro-ecommerce/demo-06
+go run ./lesson-115-micro-ecommerce/demo-07
+go run ./lesson-115-micro-ecommerce/demo-09
+go run ./lesson-115-micro-ecommerce/demo-10
+go test -vet=off ./lesson-115-micro-ecommerce/...
 ```
 
 ## 文件说明

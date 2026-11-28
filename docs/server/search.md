@@ -432,6 +432,8 @@ func main() {
 
 **实验一：curl 观察 refresh 前后的可见性，再用 _analyze 看分词。** 关闭自动刷新的干扰后分两步查询：
 
+> 动手约定：服务启动后会占住当前终端，客户端命令请另开一个终端执行，用完按 Ctrl+C 停止；端口被占用时按[阶段六导览](/server/)里的办法改端口。
+
 ```bash
 curl -s -X PUT 'http://127.0.0.1:9200/articles/_doc/1?refresh=false' \
   -H 'Content-Type: application/json' -d '{"title":"Go Redis Cache"}'

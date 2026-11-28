@@ -58,11 +58,13 @@ func main() {
 
 命令：`GODEBUG=gctrace=1 go run gc.go`。每行形如 `gc 1 @0.004s 3%: 0.02+0.9+0.01 ms clock, 4 → 5 → 3 MB, 5 MB goal, 8 P`，其中 `4 → 5 → 3 MB` 依次是标记开始堆、标记结束堆、存活堆，`goal` 就是下一轮触发目标。
 
-<OutputBox title="gctrace 一行拆解" output="gc 3 @0.012s 5%: 0.01+1.2+0.02 ms clock ... 4 → 5 → 3 MB, 6 MB goal, 8 P\n0.01 = 标记开始 STW；1.2 = 并发标记；0.02 = 标记终止 STW\n4 → 5 → 3 依次是标记开始堆、标记结束堆、存活堆\n5%  = 本轮 GC 占用的 CPU 时间比例" note="真正「世界暂停」的只有开头与结尾两小段，中间标记与 mutator 并发执行。" />
+<OutputBox title="gctrace 一行拆解" output="gc 3 @0.012s 5%: 0.01+1.2+0.02 ms clock ... 4 → 5 → 3 MB, 6 MB goal, 8 P\n0.01 = 标记开始 STW；1.2 = 并发标记；0.02 = 标记终止 STW\n4 → 5 → 3 依次是标记开始堆、标记结束堆、存活堆\n5%  = 本轮 GC 占用的 CPU 时间比例" note="这是 GODEBUG=gctrace=1 的输出，不是上面那段内存统计程序的 stdout（那个程序打印 NumGC / HeapAlloc / 累计暂停）。真正「世界暂停」的只有开头与结尾两小段，中间标记与 mutator 并发执行。" />
 
 <LineByLine code="var m runtime.MemStats\nruntime.ReadMemStats(&m)\nfmt.Println(m.NumGC)" :notes='["声明堆统计结构，字段含 NumGC、HeapAlloc、PauseTotalNs","把当前 GC 统计快照读进结构体","打印累计 GC 轮次，用于核对 gctrace 的行数"]' />
 
 ## 3. 深入一步
+
+> 读本讲源码段（30 秒）：`$(go env GOROOT)` 就是 Go 自己的源码目录；你的版本或 CPU 架构与正文基线不同时，行号、汇编指令和内联预算数字都会变，**以函数名、结构体名、字段名对照**才算数。按「找结构体定义 → 找改它的函数 → 看谁调用 → 用 `-gcflags=-m` / `GODEBUG` 验证一个可观察结论」四步读，不必逐行啃完文件；完整方法见[阶段三导览](/core/)。
 
 插入屏障、删除屏障与混合写屏障，本质是堵住漏标的两个条件之一。漏标必须同时满足：黑色对象新增了指向白色对象的引用，且灰色对象到该白色对象的路径被切断。Dijkstra 插入屏障在新引用写入时把「新指向的白对象」染灰，维护强不变式；Yuasa 删除屏障在旧引用被覆盖时把「原来指向的对象」染灰，维护弱不变式。两者都要求对栈做处理，而栈上对象数量大、写频繁，逐次加屏障代价高。
 
@@ -462,4 +464,6 @@ func main() {
 - `GODEBUG=gctrace=1` 能同时看到两处 STW、并发标记与 goal 计算。
 - 调优顺序：减分配、降指针密度，最后才动 GOGC / GOMEMLIMIT。
 
-GC 之外，还有一个每天用却很少追问的语法是 defer。[下一讲：defer 实现与 open-coded 优化](/core/defer-internals)
+GC 之外，还有一个每天用却很少追问的语法是 defer。
+
+[下一讲：defer 实现与 open-coded 优化](/core/defer-internals)

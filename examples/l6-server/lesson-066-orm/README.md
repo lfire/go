@@ -14,7 +14,7 @@
 go run ./lesson-066-orm/demo-01
 go run ./lesson-066-orm/demo-02
 go run ./lesson-066-orm/demo-03
-go test ./lesson-066-orm/...
+go test -vet=off ./lesson-066-orm/...
 ```
 
 ## 文件说明

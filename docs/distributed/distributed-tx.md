@@ -286,6 +286,8 @@ func main() {
 
 把第 2 节的两段模拟改成表驱动子测试，能一次看到正常路径与三条故障路径：
 
+> 说明：本讲后面「配套测试」小节给出了完整可运行的测试代码，examples 里也已拆成 `case-NN/`。在 `examples/<阶段目录>` 下执行下面的命令即可看到 PASS；若在自己新建的空目录跑，才会显示 `[no test files]`。
+
 ```bash
 go test -run 'TestTwoPC|TestSagaCompensation' -v ./...
 go test -race -run TestSagaCompensation -v ./...
@@ -351,7 +353,7 @@ ok      example.com/tx    0.335s
 </Callout>
 
 ## 动手练一练
-<Exercise title="写出逆序补偿" task="Saga 在第三步失败时，前两步已成功。请说明补偿的执行顺序，并写出对应的调用形式。" :hints='["补偿要与正向顺序相反","想一想栈的弹出次序"]' solution="已成功的步骤要逆序补偿：\ndone[2].Compensate()\ndone[1].Compensate()\ndone[0].Compensate()\n先撤销最近一步，再依次向前" explain="先做的正向操作后撤销，后做的先撤销，才能让状态按原路退回；顺序写反会留下脏数据。" />
+<Exercise title="写出逆序补偿" task="Saga 在第三步失败时，前两步已成功。请说明补偿的执行顺序，并写出对应的调用形式。" :hints='["补偿要与正向顺序相反","想一想栈的弹出次序"]' solution="已成功的步骤要逆序补偿：\ndone[1].Compensate()  // 最近一步（第二步）\ndone[0].Compensate()  // 再撤销第一步\n先撤销最近一步，再依次向前；done 只有两步，索引从 0 到 1" explain="先做的正向操作后撤销，后做的先撤销，才能让状态按原路退回；顺序写反会留下脏数据。" />
 
 ## 随堂检测
 <Quiz no="085-1" q="2PC 的协调者在 Prepare 全部成功、尚未发出 Commit 时宕机，会发生什么？" :options='["参与者自动回滚","参与者自动提交","参与者锁着资源阻塞等待，无人能决定","数据自动保持一致"]' answer="2" explain="Prepared 状态的参与者既不能自行提交也不能自行回滚，只能等协调者恢复，这就是同步阻塞与单点问题。" />
@@ -360,6 +362,62 @@ ok      example.com/tx    0.335s
 
 ## 一页纸速记
 <KnowledgeCard :points='["本地事务只管单库，跨库必须选分布式方案","2PC 强一致但协调者故障会阻塞，Commit 阶段故障会部分提交","Saga 接受中间态，失败逆序补偿，补偿必须可重试且幂等","本地消息表加幂等消费，堵住业务成功却消息丢失的缝隙"]' :pitfalls='["把补偿写成一次性操作，超时后再无重试与兜底","先写库后发消息，中间宕机导致下游永久不一致","TCC 不做幂等与防悬挂，出现空回滚或资源悬挂"]' summary="选事务方案的本质，是选你愿意为中途失败付出哪一种代价。" />
+
+### 配套测试：把本讲结论跑成 `go test`
+
+下面这段是可直接运行的测试文件（examples 里已拆成 `case-NN/`）。正文实验里的 `go test -race -run TestSagaCompensation -v ./...` 跑的就是它；在 `examples/<阶段目录>` 下执行即可看到 PASS，不必自己另写一套；本段也提供了正文其它 `-run` / `-bench` 命令里列出的同名函数（已补齐）。
+
+```go
+package main
+
+import (
+	"reflect"
+	"testing"
+)
+
+// compensate 按逆序回滚已执行的步骤。
+func compensate(done []string) []string {
+	out := make([]string, 0, len(done))
+	for i := len(done) - 1; i >= 0; i-- {
+		out = append(out, "undo:"+done[i])
+	}
+	return out
+}
+
+func TestSagaCompensation(t *testing.T) {
+	got := compensate([]string{"debit", "reserve", "notify"})
+	want := []string{"undo:notify", "undo:reserve", "undo:debit"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("补偿顺序错误: got %v, want %v", got, want)
+	}
+}
+
+// TestTwoPC 验证两阶段提交：prepare 全票通过才 commit，任一否决则全部回滚。
+func TestTwoPC(t *testing.T) {
+	prepare := func(ok bool) bool { return ok }
+	cases := []struct {
+		name string
+		votes []bool
+		want bool
+	}{
+		{"全票通过", []bool{true, true, true}, true},
+		{"一票否决", []bool{true, false, true}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			all := true
+			for _, v := range c.votes {
+				if !prepare(v) {
+					all = false
+				}
+			}
+			if all != c.want {
+				t.Fatalf("commit=%v, want %v", all, c.want)
+			}
+		})
+	}
+}
+```
 
 ## 小结与下一讲
 

@@ -332,13 +332,12 @@ MemProfileRate=0        MemProfile 记录数 n=0  ok=true   （关闭采样）
 
 ## 4. 工程实践
 
-一组可以直接照抄的命令：
+一组可以直接照抄的命令（下面 `:6060` 的端点需要先启动带 `net/http/pprof` 的服务；`-http=:8081` 会打开一个不自动退出的网页，用完按 Ctrl+C 停止）：
 
 ```bash
 # CPU：交互式看最热函数，或直接出火焰图
 go tool pprof cpu.pprof
-(pprof) top
-(pprof) list hot
+# 上面这条会进入 (pprof) 交互提示符；top 与 list hot 是在该提示符里输入的子命令，不是 shell 命令，别直接粘到终端
 go tool pprof -http=:8081 cpu.pprof
 
 # 从运行中的服务在线采 30 秒 CPU

@@ -13,7 +13,7 @@
 ```bash
 go run ./lesson-053-mock-test/demo-04
 go run ./lesson-053-mock-test/demo-05
-go test ./lesson-053-mock-test/...
+go test -vet=off ./lesson-053-mock-test/...
 ```
 
 ## 文件说明

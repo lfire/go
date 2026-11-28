@@ -15,6 +15,8 @@ go run ./lesson-013-arrays-slices/demo-01
 go run ./lesson-013-arrays-slices/demo-02
 go run ./lesson-013-arrays-slices/demo-03
 go run ./lesson-013-arrays-slices/demo-04
+go run ./lesson-013-arrays-slices/demo-05
+go run ./lesson-013-arrays-slices/demo-06
 ```
 
 ## 文件说明

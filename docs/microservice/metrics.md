@@ -419,7 +419,7 @@ RED 指标在 L8 会升级成完整的稳定性语言：[/distributed/sre](/dist
 ## 随堂检测
 <Quiz no="081-1" q="累计请求数应该用哪种指标类型，为什么不能用 Gauge？" :options='["Gauge，因为请求数会上下波动","Counter，因为只增不减，配合 rate 才能用差值算窗口速率","Histogram，因为请求数要分桶","Summary，因为要算分位数"]' answer="1" explain="累计计数天然只增，Counter 的差值除以时间就是速率；Gauge 可增可减会让 rate 算出负数，语义也不匹配。" />
 
-<Predict no="081-2" q="代码 3.1 里两份快照相隔 60 秒，请求数从 1000 涨到 4600、错误数从 10 涨到 58，算出的 Rate 与错误率大致是？" :options='["Rate 60/s，错误率约 1.3%","Rate 4600/s，错误率 5.8%","Rate 76/s，错误率 0.1%","Rate 3600/s，错误率 48%"]' answer="0" output="Rate=60.0/s Errors=0.01 Duration=0.120s；触发错误率告警: true" explain="60 秒新增 3600 个请求即 60 QPS；新增 48 个错误占比 48/3600 约 1.33%，超过 1% 阈值，因此触发告警。" />
+<Predict no="081-2" q="代码 3.1 里两份快照相隔 60 秒，请求数从 1000 涨到 4600、错误数从 10 涨到 58，算出的 Rate 与错误率大致是？" :options='["Rate 60/s，错误率约 1.3%","Rate 4600/s，错误率 5.8%","Rate 76/s，错误率 0.1%","Rate 3600/s，错误率 48%"]' answer="0" output="Rate=60.0/s Errors=0.01 Duration=0.120s；触发错误率告警: true" explain="60 秒新增 3600 个请求即 60 QPS；新增 48 个错误占比 48/3600 约 1.33%，超过 1% 阈值，因此触发告警。输出里的 Errors=0.01 是 `%.2f` 打印出来的小数形式，换成百分比正是选项里的约 1.3%，两者是同一个数。" />
 
 ## 一页纸速记
 <KnowledgeCard :points='["Counter 只增不减、Gauge 可增可减、Histogram 按累计桶分桶，三者用途不可混用","exposition 是纯文本：HELP 与 TYPE 声明加带标签样本行，/metrics 端点暴露给 Prometheus 拉取","RED = Rate 速率、Errors 错误占比、Duration 耗时分布，从累计值的前后差值推导","PromQL 用 rate 算速率、histogram_quantile 算分位数；告警加 for 过滤抖动"]' :pitfalls='["把 rate 用在 Gauge 上，或对重启归零的 Counter 手写差值","用平均延迟代替 P95/P99，掩盖长尾体验","把 user_id 等高基数字段当 label，导致时间序列爆炸"]' summary="一句话记住：指标只存累计值，所有速率与分位数都在查询时算出来；盯服务用 RED，盯资源用 USE。" />

@@ -45,6 +45,7 @@ const code = computed(() => String(props.solution ?? '').replace(/\\n/g, '\n'))
       </div>
       <Transition name="go-fade">
         <div v-if="solution && showSolution">
+          <p class="go-ex-solution-note">参考实现给出的是关键写法；少数讲次会沿用本讲代码里的变量名作为要点骨架，复制到空文件时请自行补齐 <code>package main</code>、<code>import</code> 与相关声明。</p>
           <pre class="go-ex-solution">{{ code }}</pre>
         </div>
       </Transition>

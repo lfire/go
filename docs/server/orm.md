@@ -114,7 +114,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 
 <OutputBox title="打开全量 SQL 日志后的对比" output="N+1 写法：SELECT * FROM users\n随后按用户数逐条 SELECT * FROM orders WHERE user_id = ?\n共 1 + N 条 SQL\n\nPreload 写法：SELECT * FROM users\nSELECT * FROM orders WHERE user_id IN (1,2,3)\n固定 2 条 SQL" note="把 logger 临时调到 Info 是定位 N+1 最快的办法；慢接口先看 SQL 条数，再看单条耗时" />
 
-<LineByLine code="var users []User\nerr := db.WithContext(ctx).Preload(orders).Find(users).Error\nif err != nil {\nreturn err\n}\nreturn writeJSON(w, users)" :notes='["声明结果切片，GORM 按字段名与表列名做映射","WithContext 把请求取消与超时透传到查询，Preload 声明要一起加载的关联","检查 Error，GORM 的链式调用把错误累积在结果对象里","失败立即返回，不要带着半成品继续写响应","成功才序列化返回"]' title="预加载查询逐行看" />
+<LineByLine code="var users []User\nerr := db.WithContext(ctx).Preload(&quot;Orders&quot;).Find(&users).Error\nif err != nil {\nreturn err\n}\nreturn writeJSON(w, users)" :notes='["声明结果切片，GORM 按字段名与表列名做映射","WithContext 把请求取消与超时透传到查询，Preload 声明要一起加载的关联","检查 Error，GORM 的链式调用把错误累积在结果对象里","失败立即返回，不要带着半成品继续写响应","成功才序列化返回"]' title="预加载查询逐行看" />
 
 第二段代码换到 sqlx：它不生成 SQL、不管理关联，只把 `rows.Scan` 自动化，因此 SQL 始终完全可见。下面同样是完整服务，含列表、详情与命名参数写入。
 
@@ -437,7 +437,7 @@ go test -race -run TestNPlusOneVsPreload -v ./...
 
 选型时别问「哪个最好」，问「这个模块最怕什么」。后台管理页大量简单 CRUD、字段常变，GORM 的关联与钩子能省很多代码；报表与数据分析 SQL 复杂、要精细调优，sqlx 或 sqlc 让 SQL 完全可见更安心；核心交易链路要求编译期类型检查与零反射开销，sqlc 很有吸引力。同一个项目里按模块混用也完全正常，只要底层共享同一个 `sql.DB` 连接池。
 
-<Compare title="关联加载：循环查还是一次取" :panels='[{"label":"反模式 · 循环里查关联","code":"db.Find(users)\nfor i := range users {\ndb.Model(users[i]).Association(orders).Find(users[i].Orders)\n}","note":"N 个用户触发 1 + N 条 SQL，每条都要借连接；列表一大就把池打满"},{"label":"正解 · 预加载","code":"db.Preload(orders).Find(users)","note":"固定 2 条 SQL：先查主表，再用一条 IN 查询取回全部关联并内存拼装"}]' />
+<Compare title="关联加载：循环查还是一次取" :panels='[{"label":"反模式 · 循环里查关联","code":"db.Find(&users)\nfor i := range users {\n    db.Model(&users[i]).Association(\"Orders\").Find(&users[i].Orders)\n}","note":"N 个用户触发 1 + N 条 SQL，每条都要借连接；列表一大就把池打满"},{"label":"正解 · 预加载","code":"db.Preload(orders).Find(users)","note":"固定 2 条 SQL：先查主表，再用一条 IN 查询取回全部关联并内存拼装"}]' />
 
 <FlowTimeline title="一次迁移上线流程" :steps='[{"title":"写迁移文件","desc":"带版本号与 up/down 脚本，进代码评审","tone":"blue"},{"title":"预发验证","desc":"在副本库跑一遍 up 与 down","tone":"purple"},{"title":"发布前执行","desc":"由发布流水线单实例执行，避免并发 DDL","tone":"orange"},{"title":"记录版本","desc":"DDL 与版本写入同一事务","tone":"green"},{"title":"应用启动","desc":"校验所需版本已就位，失败则拒绝启动","tone":"gray"}]' direction="horizontal" />
 
@@ -451,7 +451,7 @@ go test -race -run TestNPlusOneVsPreload -v ./...
 
 ## 动手练一练
 
-<Exercise title="把 N+1 列表接口改成预加载" task="现有 listUsers 先 Find 出全部用户，再循环查每个用户的订单。请写出改造后的查询函数，要求 SQL 条数不随用户数增长，并透传请求 context。" :hints='["用 Preload 一次取回 has-many 关联","把 r.Context() 通过 WithContext 传给查询","检查链式调用返回的 Error，而不是忽略它"]' solution="func listUsers(ctx context.Context, db *gorm.DB) ([]User, error) {\nvar users []User\nif err := db.WithContext(ctx).Preload(orders).Find(users).Error; err != nil {\nreturn nil, err\n}\nreturn users, nil\n}" explain="预加载把关联查询从 N 条压成 1 条 IN 查询；若关联数据量大，也可用 Joins 或分两阶段手动 IN 查询进一步控制内存。" />
+<Exercise title="把 N+1 列表接口改成预加载" task="现有 listUsers 先 Find 出全部用户，再循环查每个用户的订单。请写出改造后的查询函数，要求 SQL 条数不随用户数增长，并透传请求 context。" :hints='["用 Preload 一次取回 has-many 关联","把 r.Context() 通过 WithContext 传给查询","检查链式调用返回的 Error，而不是忽略它"]' solution="func listUsers(ctx context.Context, db *gorm.DB) ([]User, error) {\nvar users []User\nif err := db.WithContext(ctx).Preload(&quot;Orders&quot;).Find(&users).Error; err != nil {\nreturn nil, err\n}\nreturn users, nil\n}" explain="预加载把关联查询从 N 条压成 1 条 IN 查询；若关联数据量大，也可用 Joins 或分两阶段手动 IN 查询进一步控制内存。" />
 
 ## 随堂检测
 

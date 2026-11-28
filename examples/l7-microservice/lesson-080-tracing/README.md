@@ -15,6 +15,7 @@ go run ./lesson-080-tracing/demo-01
 go run ./lesson-080-tracing/demo-02
 go run ./lesson-080-tracing/demo-03
 go run ./lesson-080-tracing/demo-04
+go run ./lesson-080-tracing/demo-05
 ```
 
 ## 文件说明

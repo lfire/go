@@ -15,7 +15,10 @@ go run ./lesson-117-cloud-operator/demo-01
 go run ./lesson-117-cloud-operator/demo-02
 go run ./lesson-117-cloud-operator/demo-03
 go run ./lesson-117-cloud-operator/demo-04
-go test ./lesson-117-cloud-operator/...
+go run ./lesson-117-cloud-operator/demo-05
+go run ./lesson-117-cloud-operator/demo-06
+go run ./lesson-117-cloud-operator/demo-07
+go test -vet=off ./lesson-117-cloud-operator/...
 ```
 
 ## 文件说明

@@ -35,6 +35,8 @@ description: 具备源码级理解、极致性能调优与架构演进能力
 
 读源码先抓主流程与关键字段，不要一上来钻进每个分支。配合 GODEBUG 与 trace 观察真实行为，理解会快很多。
 
+<Callout type="tip" title="本阶段跟做约定（先读一遍，少踩很多坑）" text="本阶段所有源码级观察命令（`go tool objdump`、`go build -gcflags`、`GODEBUG`、`go tool trace`、`go tool nm`）都是**可选**的加深实验，初学可以直接看结论与推导，跳过不影响进入 L10 实战。正文以本机 Go 1.23.8 / arm64 的 GOROOT 源码为基线：先用 `go env GOROOT` 找到自己的源码目录，版本或架构不同时，请以函数/符号名为准，忽略具体行号、汇编指令与内联预算数字。命令里的 `./cmd/startup` 一类路径若是正文示意，请改用配套示例工程 `demo-NN/` 里的真实目录。" />
+
 <Callout type="warn" title="最容易踩的坑" text="这一阶段建议配合官方源码与提案（Go proposal / design doc）一起看，能理解设计取舍而不只是实现细节。" />
 
 ## 阶段前测（不记分，先猜再看解析）

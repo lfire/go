@@ -7,6 +7,8 @@ description: 在本机跑通安装、模块初始化与 IDE 调试，把环境�
 
 # 第 002 讲 · 装好环境：工具链、工作区与 Modules
 
+> 动手前：本讲会第一次出现 `if err != nil`、`for`、函数调用与 `:=`。若你还没读过[导学首页](/guide/)的「读前 12 讲前：先认识四个一定会撞到的写法」，先花两分钟看一遍——那节把这四种写法的字面意思讲清楚了，看完再来装环境会踏实很多。
+>
 > 环境问题是学习路上最不划算的中断：它跟语法无关，却会在后面每一讲反复冒出来。很多人卡在"代码明明照抄却跑不起来"，最后发现只是模块没初始化、代理没配、或者照着一篇 2018 年的老教程去设 GOPATH。这一讲把安装、工作区、环境变量和调试器一次配齐，并且专门标注哪些做法已经过时。
 
 ## 这一讲你会得到什么
@@ -37,7 +39,9 @@ Go Modules 用"每个工程自带一份 `go.mod`（声明要哪些模块、各�
 
 多版本共存于是和 Modules 锁依赖是同一个思路：让每个工程明确声明自己认哪一版，而不是全机共用一个"最新"。这也解释了为什么 CI 里要固定版本、不要写 `latest`（[第 004 讲](/guide/toolchain) 与 [第 060 讲](/engineering/cicd) 会再提）。
 
-### 三个立刻能跑的体检命令
+### 四条立刻能跑的体检命令
+
+> 动手前：下面四条命令都假设 Go 已经装好。请**先读完 §2「语法与规则」的安装步骤**，装好工具链后回到这里，按顺序把四条命令亲手跑一遍；`go version` 能打印版本号就说明可以继续。这些是本讲要求你实际动手做的实验，不是可读可不读的示意。
 
 ```bash
 go mod init example.com/try && cat go.mod
@@ -51,7 +55,7 @@ go mod init example.com/try && cat go.mod
 go env GOPATH GOMODCACHE GOPROXY
 ```
 
-<OutputBox title="实验二：看清三个路径各自管什么" output="/Users/you/go\n/Users/you/go/pkg/mod\nhttps://proxy.golang.org,direct" />
+<OutputBox title="实验二：看清三个路径各自管什么（示例值随机器而异）" output="/Users/you/go\n/Users/you/go/pkg/mod\nhttps://proxy.golang.org,direct" />
 
 `GOPATH` 在 Modules 时代主要只剩"缓存的父目录"这一个作用，不再限制代码位置；`GOMODCACHE` 是下载下来的模块真正存放的地方，位于 GOPATH 下的 `pkg/mod`；`GOPROXY` 用逗号分隔多个地址，末尾的 `direct` 表示前面都取不到时直接连源站。三个值一起看，就能把"代码放哪、依赖存哪、依赖从哪来"分得清清楚楚。
 

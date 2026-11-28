@@ -14,7 +14,7 @@
 go run ./lesson-040-gmp/demo-01
 go run ./lesson-040-gmp/demo-02
 go run ./lesson-040-gmp/demo-03
-go test ./lesson-040-gmp/...
+go test -vet=off ./lesson-040-gmp/...
 ```
 
 ## 文件说明

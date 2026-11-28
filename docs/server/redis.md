@@ -95,6 +95,12 @@ func getUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	// 这一段需要本机有 Redis 在 127.0.0.1:6379 运行：
+	//   macOS: brew install redis && redis-server
+	//   Ubuntu: sudo apt install redis-server && redis-server
+	//   Docker: docker run -p 6379:6379 redis:7
+	// 没有 Redis 时 Ping 会失败并 log.Fatal 退出；此时请跳过本段，
+	// 直接看本讲第 2 节的「单飞重建」与实验二的纯 Go 测试（零外部依赖）。
 	rdb = redis.NewClient(&redis.Options{Addr: "127.0.0.1:6379", DB: 0})
 	defer rdb.Close()
 	if err := rdb.Ping(context.Background()).Err(); err != nil {
@@ -340,6 +346,8 @@ func main() {
 ### 可验证实验：把 TTL、淘汰策略与一致性窗口跑出来看
 
 **实验一：redis-cli 观察过期返回值与淘汰策略。** 用 `--raw` 去掉输出的引号，便于逐字段对照：
+
+> 动手约定：服务启动后会占住当前终端，客户端命令请另开一个终端执行，用完按 Ctrl+C 停止；端口被占用时按[阶段六导览](/server/)里的办法改端口。
 
 ```bash
 redis-cli --raw SET user:1 gopher EX 2

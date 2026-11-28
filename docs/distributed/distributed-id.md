@@ -293,6 +293,8 @@ func main() {
 
 第 2 节把时钟做成了可注入函数，正好能在测试里制造回拨并断言拒绝；再补一个用例让两个发号器共用同一个 nodeID，验证确实撞号：
 
+> 说明：本讲后面「配套测试」小节给出了完整可运行的测试代码，examples 里也已拆成 `case-NN/`。在 `examples/<阶段目录>` 下执行下面的命令即可看到 PASS；若在自己新建的空目录跑，才会显示 `[no test files]`。
+
 ```bash
 go test -run 'TestSnowflake' -v ./...
 go test -race -run TestSnowflakeConcurrent -v ./...
@@ -369,6 +371,54 @@ NTP service: active
 
 ## 一页纸速记
 <KnowledgeCard :points='["自增依赖单点且分库撞号，UUID 无序不适合聚簇索引主键","Snowflake 用时间戳加机器 ID 加序列拼出趋势递增的 64 位 ID","时钟回拨与机器 ID 重复是两类最容易撞号的故障","号段模式批量领号，数据库故障时本地段发完才停"]' :pitfalls='["不做回拨检测，校时后静默发出重复 ID","把 Snowflake 当严格全局有序来排序或分页","机器 ID 靠手工配置，多节点填成同一个值"]' summary="好的发号器既要在正常时唯一有序，更要在时钟或数据库出故障时拒绝撞号。" />
+
+### 配套测试：把本讲结论跑成 `go test`
+
+下面这段是可直接运行的测试文件（examples 里已拆成 `case-NN/`）。正文实验里的 `go test -race -run TestSnowflakeConcurrent -v ./...` 跑的就是它；在 `examples/<阶段目录>` 下执行即可看到 PASS，不必自己另写一套。
+
+```go
+package main
+
+import (
+	"sync"
+	"testing"
+)
+
+type idGen struct {
+	mu sync.Mutex
+	ts int64
+	seq int64
+}
+
+func (g *idGen) next() int64 {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.seq++
+	return g.ts*1000 + g.seq
+}
+
+func TestSnowflakeConcurrent(t *testing.T) {
+	g := &idGen{ts: 100}
+	const n = 200
+	ids := make([]int64, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			ids[i] = g.next()
+		}(i)
+	}
+	wg.Wait()
+	seen := make(map[int64]bool, n)
+	for _, id := range ids {
+		if seen[id] {
+			t.Fatalf("并发发号出现重复: %d", id)
+		}
+		seen[id] = true
+	}
+}
+```
 
 ## 小结与下一讲
 

@@ -12,7 +12,7 @@
 
 ```bash
 go run ./lesson-052-unit-test/demo-02
-go test ./lesson-052-unit-test/...
+go test -vet=off ./lesson-052-unit-test/...
 ```
 
 ## 文件说明

@@ -9,6 +9,8 @@ import (
 
 func main() {
 	const tasks = 1000
+	// 这两行用到的 atomic 与 close/for range 分别在第 046、042 讲才系统展开；
+	// 本讲只借它们制造并发负载，照抄即可，规则后面会讲。
 	var done atomic.Int64 // Go 1.19 起提供，1.21 完全可用
 	jobs := make(chan int, 64)
 

@@ -488,7 +488,7 @@ func main() {
 
 ### 可验证实验：把 Cookie 属性、状态码与 JWT 编码跑出来看
 
-**实验一：curl 观察 401 / 403 与 Cookie 属性。** 启动第 2 节的 Session 服务，依次发三条请求：
+**实验一：curl 观察 401 / 403 与 Cookie 属性。** 在一个终端启动第 2 节的 Session 服务，**另开一个终端**依次发三条请求（服务会占住终端，用完按 Ctrl+C 停止）：
 
 ```bash
 curl -i -X POST http://127.0.0.1:8080/login -d '{"user":"gopher","pass":"secret"}'
@@ -496,9 +496,9 @@ curl -i http://127.0.0.1:8080/me
 curl -i http://127.0.0.1:8080/admin
 ```
 
-<OutputBox title="三次请求的关键状态行与头" output="POST /login → 204 No Content\nSet-Cookie: sid=...; Path=/; HttpOnly; Secure; SameSite=Lax\nGET /me 无 Cookie → 401 Unauthorized\nGET /admin 普通角色 → 403 Forbidden" note="204 表示登录成功且无响应体；三个头各挡一类攻击" />
+<OutputBox title="三次请求的关键状态行与头" output="POST /login → 204 No Content\nSet-Cookie: sid=...; Path=/; HttpOnly; SameSite=Lax\nGET /me 无 Cookie → 401 Unauthorized\nGET /admin 不带 Cookie → 401 Unauthorized（带普通用户 Cookie 才是 403）" note="示例走 HTTP，r.TLS 为 nil，所以 Set-Cookie 没有 Secure；生产 HTTPS 下才会有。401 是没带身份，403 是身份有效但角色不够" />
 
-逐字段解释：`204 No Content` 是登录成功的正确状态码（没有内容可返回）；`HttpOnly` 让 JS 读不到 `sid`，XSS 拿不到会话；`Secure` 保证 Cookie 只在 HTTPS 上发送；`SameSite=Lax` 阻止跨站请求自动携带，缓解 CSRF；`401` 说明没带或带了无效身份，客户端该去登录；`403` 说明身份有效但角色不够，客户端该提示无权限——两者绝不能互换。把 `Secure` 去掉再在 HTTP 下抓包，会看到 Cookie 以明文出现在链路上，这条属性的作用就无需记忆了。
+逐字段解释：`204 No Content` 是登录成功的正确状态码（没有内容可返回）；`HttpOnly` 让 JS 读不到 `sid`，XSS 拿不到会话；`Secure` 保证 Cookie 只在 HTTPS 上发送；`SameSite=Lax` 阻止跨站请求自动携带，缓解 CSRF；`401` 说明没带或带了无效身份，客户端该去登录；`403` 说明身份有效但角色不够，客户端该提示无权限——两者绝不能互换。代码里写的是 `Secure: r.TLS != nil`：本讲实验走 HTTP，所以抓包看到的 Cookie 没有 Secure 属性；把服务换成 HTTPS（或临时把该字段改成 true）再抓包，才看得到它只在加密链路上发送。另外 `/admin` 不带 Cookie 时会被认证中间件先拦下返回 401，要先登录拿到 Cookie、再换普通角色的会话访问才会得到 403——这正是 401 与 403 不能互换的现场证据。
 
 **实验二：go test -race 证明载荷只是编码、并挡住 alg=none。** 下面这段完整可编译的测试文件把「base64url 不是加密」与「固定算法白名单能挡住算法混淆」变成断言：
 

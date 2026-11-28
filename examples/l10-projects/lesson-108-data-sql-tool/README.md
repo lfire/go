@@ -15,7 +15,12 @@ go run ./lesson-108-data-sql-tool/demo-01
 go run ./lesson-108-data-sql-tool/demo-02
 go run ./lesson-108-data-sql-tool/demo-03
 go run ./lesson-108-data-sql-tool/demo-04
-go test ./lesson-108-data-sql-tool/...
+go run ./lesson-108-data-sql-tool/demo-05
+go run ./lesson-108-data-sql-tool/demo-06
+go run ./lesson-108-data-sql-tool/demo-07
+go run ./lesson-108-data-sql-tool/demo-08
+go run ./lesson-108-data-sql-tool/demo-09
+go test -vet=off ./lesson-108-data-sql-tool/...
 ```
 
 ## 文件说明

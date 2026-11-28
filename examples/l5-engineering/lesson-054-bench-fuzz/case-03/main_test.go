@@ -6,6 +6,9 @@ import (
 	"testing"
 )
 
+// 包级 sink：写进它编译器才无法证明结果没人用；_ = 会被 DCE 消除。
+var sink string
+
 // JoinPlus 用 += 拼接，每次循环都产生新字符串。
 func JoinPlus(parts []string) string {
 	s := ""
@@ -29,7 +32,7 @@ func BenchmarkJoinPlus(b *testing.B) {
 	parts := []string{"go", "test", "bench"}
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		_ = JoinPlus(parts)
+		sink = JoinPlus(parts)
 	}
 }
 
@@ -37,6 +40,6 @@ func BenchmarkJoinBuilder(b *testing.B) {
 	parts := []string{"go", "test", "bench"}
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		_ = JoinBuilder(parts)
+		sink = JoinBuilder(parts)
 	}
 }

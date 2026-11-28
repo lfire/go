@@ -55,11 +55,13 @@ func main() {
 
 命令：`go run alloc.go`，再用 `go build -gcflags=-m alloc.go` 确认 `make([]byte, n) escapes to heap`。差值只能近似观察（运行时自身也会分配），精确的档位表要看源码。
 
-<OutputBox title="典型 size class 对照（源码 class_to_size 摘录）" output="请求 1..8 B   → 8 B\n请求 9..16 B  → 16 B\n请求 17..24 B → 24 B\n请求 25..32 B → 32 B\n最大小对象   → 32 KB（maxSmallSize，精确边界见 malloc.go）" note="17 字节会被放到比它大的档位，多出的部分是内部碎片；这就是分档换速度的代价。" />
+<OutputBox title="典型 size class 对照（源码 class_to_size 摘录）" output="请求 1..8 B   → 8 B\n请求 9..16 B  → 16 B\n请求 17..24 B → 24 B\n请求 25..32 B → 32 B\n最大小对象   → 32 KB（maxSmallSize，精确边界见 malloc.go）" note="这是源码 class_to_size 的摘录表，不是上面那段程序的 stdout；程序打印的是「申请 N B，HeapAlloc 增量约 M B」。17 字节会被放到比它大的档位，多出的部分是内部碎片；这就是分档换速度的代价。" />
 
 <LineByLine code="sink = make([]byte, n)\nruntime.ReadMemStats(&after)\nreturn after.HeapAlloc - before.HeapAlloc" :notes='["申请 n 字节，编译器按逃逸分析把它交给 runtime.mallocgc","读取分配后的堆统计快照","用差值近似观察本次分配占用的空间"]' />
 
 ## 3. 深入一步
+
+> 读本讲源码段（30 秒）：`$(go env GOROOT)` 就是 Go 自己的源码目录；你的版本或 CPU 架构与正文基线不同时，行号、汇编指令和内联预算数字都会变，**以函数名、结构体名、字段名对照**才算数。按「找结构体定义 → 找改它的函数 → 看谁调用 → 用 `-gcflags=-m` / `GODEBUG` 验证一个可观察结论」四步读，不必逐行啃完文件；完整方法见[阶段三导览](/core/)。
 
 mallocgc 按大小走三条分支：小于 16 字节且不含指针走 tiny allocator；16 字节到约 32 KB 走 size class 的 mcache；超过约 32 KB 视为大对象，按 8 KB 页取整后直接向 mheap 申请专用 span。
 
@@ -137,6 +139,8 @@ func main() {
 <Callout type="warn" title="易错点" text="MemStats 的 HeapAlloc 差值含运行时自身开销，只能做定性观察；别把它当精确公式。另注意 32 KB 是分界，且含指针的对象不会进入 tiny allocator。" />
 
 ### 深入一步：mallocgc 源码字段、实验与生产观测
+
+<Callout type="note" title="进阶选读 · 首次学习可跳过" text="本段沿运行时/编译器源码做推导，属于加深理解的可选层。第一次学建议先掌握本讲主线与可运行结论，遇到尚未讲过的源码术语不必停下，学完对应讲次再回看，不影响后续理解。" />
 
 下面的字段与常量以 Go 1.21~1.23 的 `$GOROOT/src/runtime` 为准，升级大版本前务必重新对照。分配入口是 `runtime/malloc.go` 的 `mallocgc`，它按请求大小分三路：小于 16 字节且类型不含指针的交给 tiny 合并，16 字节到 `maxSmallSize`（32 KB）之间按 size class 从 mcache 取槽位，更大的按 8 KB 页向 mheap 申请专用 span。这几版预定义 68 个档位（含 0 号空档），对照表在 `runtime/sizeclasses.go` 的 `class_to_size`，查它比凭印象猜可靠得多。
 
@@ -435,4 +439,6 @@ GODEBUG=gctrace=1 go run alloc_hist.go
 - 三级缓存把锁竞争收敛到 mcentral，tiny 与大对象是两条专门优化路径。
 - 一切结论都可用 `go build -gcflags=-m` 与 `GODEBUG=gctrace=1` 复现。
 
-分配来的内存由谁回收、何时回收？[下一讲：垃圾回收：三色标记、屏障与 GOGC](/core/gc)
+分配来的内存由谁回收、何时回收？
+
+[下一讲：垃圾回收：三色标记、屏障与 GOGC](/core/gc)
